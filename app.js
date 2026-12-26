@@ -57,6 +57,8 @@ function blankItem(partial) {
     status: "k_reseni", due: "", note: "", contactName: "", contactPhone: "",
     contactEmail: "", contactWeb: "", done: false,
     perPerson: false, pricePerPerson: 0,
+    /* Varianty/tipy k položce a ručně zadaná cena, když ještě není vybráno. */
+    options: [], chosenOptionId: null, manualPrice: 0,
   }, partial || {});
 }
 function normalize(raw) {
@@ -92,18 +94,37 @@ function normalize(raw) {
         note = (note ? note + "\n" : "") + contactParts.join(" · ");
       }
       const perPerson = Boolean(i.perPerson);
-      const pricePerPerson = perPerson ? num(i.pricePerPerson) : 0;
+      /* Varianty jsou nové pole. Starší data bez něj dostanou prázdný seznam.
+         Cena varianty je celková, u položky „cena za osobu“ je za osobu. */
+      const options = (Array.isArray(i.options) ? i.options : [])
+        .filter((o) => o && typeof o.name === "string" && o.name.trim())
+        .map((o) => ({
+          id: String(o.id || uid()),
+          name: o.name.trim(),
+          price: num(o.price),
+          note: String(o.note || "").trim(),
+        }));
+      const chosen = options.find((o) => o.id === i.chosenOptionId) || null;
+      /* Ruční cena platí, dokud není vybraná žádná varianta.
+         U starších dat ji vezmeme z dosavadních cenových polí. */
+      const manualPrice = i.manualPrice === undefined || i.manualPrice === null
+        ? (perPerson ? num(i.pricePerPerson) : (num(i.actual) || num(i.estimate)))
+        : num(i.manualPrice);
+      const unitPrice = chosen ? chosen.price : manualPrice;
+      const pricePerPerson = perPerson ? unitPrice : 0;
       /* Celkovou cenu držíme i v původních polích estimate/actual,
-         aby ji starší verze aplikace viděla stejně. */
-      const totalPrice = perPerson ? pricePerPerson * pricingGuestCount : null;
+         aby ji starší verze aplikace viděla stejně. Nevybrané varianty
+         se do rozpočtu nepočítají, počítá se vybraná, jinak ruční cena. */
+      const totalPrice = perPerson ? unitPrice * pricingGuestCount : unitPrice;
       return blankItem({
         id: String(i.id || uid()),
         categoryId: ids.has(i.categoryId) ? i.categoryId : categories[0].id,
         title: i.title.trim(),
-        estimate: totalPrice === null ? num(i.estimate) : totalPrice,
-        actual: totalPrice === null ? num(i.actual) : totalPrice,
+        estimate: totalPrice,
+        actual: totalPrice,
         paid: num(i.paid),
         perPerson, pricePerPerson,
+        options, chosenOptionId: chosen ? chosen.id : null, manualPrice,
         status: STATUSES[i.status] ? i.status : "k_reseni",
         due: typeof i.due === "string" ? i.due : "",
         note, contactName: String(i.contactName || ""),
@@ -315,19 +336,56 @@ function pricingBasisText() {
   return "Ceny za osobu se zatím počítají ze všech " + counts.total + " hostů"
     + ", protože zatím nikdo nepotvrdil účast. Až někdo potvrdí, bude se počítat jen z potvrzených.";
 }
+function chosenOption(item) {
+  return (item.options || []).find((o) => o.id === item.chosenOptionId) || null;
+}
+function optionTotal(item, option) {
+  const price = Math.max(0, Number(option.price) || 0);
+  return item.perPerson ? price * guestCounts().pricing : price;
+}
 function plannedOf(item) {
-  if (item.perPerson) return Math.max(0, Number(item.pricePerPerson) || 0) * guestCounts().pricing;
-  return item.actual > 0 ? item.actual : item.estimate;
+  /* Do rozpočtu se počítá jen vybraná varianta. Dokud žádná vybraná
+     není, počítá se ručně zadaná cena (klidně i nula). */
+  const chosen = chosenOption(item);
+  if (chosen) return optionTotal(item, chosen);
+  const manual = Math.max(0, Number(item.manualPrice) || 0);
+  if (item.perPerson) return manual * guestCounts().pricing;
+  return manual || (item.actual > 0 ? item.actual : item.estimate) || 0;
 }
 function recalcPerPersonTotals() {
-  /* Celková cena položek za osobu musí být i v původních polích,
-     aby sdílená data správně četla i starší verze aplikace. */
+  /* Celková cena musí být i v původních polích estimate/actual
+     (a u ceny za osobu i v pricePerPerson), aby sdílená data
+     správně četla i starší verze aplikace. */
   state.items.forEach((item) => {
-    if (!item.perPerson) return;
     const total = plannedOf(item);
     item.estimate = total;
     item.actual = total;
+    if (item.perPerson) {
+      const chosen = chosenOption(item);
+      item.pricePerPerson = chosen ? Math.max(0, Number(chosen.price) || 0)
+        : Math.max(0, Number(item.manualPrice) || 0);
+    }
   });
+}
+function optionWord(count) {
+  if (count === 1) return "varianta";
+  if (count >= 2 && count <= 4) return "varianty";
+  return "variant";
+}
+function optionsRangeText(item) {
+  const prices = (item.options || []).map((o) => Math.max(0, Number(o.price) || 0)).filter((p) => p > 0);
+  if (!prices.length) return "";
+  const min = Math.min(...prices);
+  const max = Math.max(...prices);
+  if (item.perPerson) {
+    const counts = guestCounts();
+    const unit = min === max ? money.format(min) : money.format(min) + "–" + money.format(max);
+    const totals = min === max
+      ? money.format(min * counts.pricing)
+      : money.format(min * counts.pricing) + "–" + money.format(max * counts.pricing);
+    return unit + " za osobu (celkem " + totals + ")";
+  }
+  return min === max ? money.format(min) : money.format(min) + "–" + money.format(max);
 }
 function esc(value) {
   return String(value ?? "").replace(/[&<>"']/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch]));
@@ -524,7 +582,8 @@ function render() {
     if (doneFilter === "done" && !isDone) return false;
     if (doneFilter === "open" && isDone) return false;
     if (!query) return true;
-    const haystack = [item.title, item.note, item.contactName, item.contactPhone, item.contactEmail, categoryName]
+    const haystack = [item.title, item.note, item.contactName, item.contactPhone, item.contactEmail, categoryName,
+      ...(item.options || []).flatMap((o) => [o.name, o.note])]
       .join(" ").toLowerCase();
     return haystack.includes(query);
   };
@@ -550,8 +609,13 @@ function render() {
         </div>
         <div class="category-actions">
           <button type="button" class="btn btn-small" data-action="add-item" data-id="${esc(category.id)}">+ Položka</button>
-          <button type="button" class="btn btn-small" data-action="rename-category" data-id="${esc(category.id)}">Přejmenovat</button>
-          <button type="button" class="btn btn-small btn-danger-ghost" data-action="delete-category" data-id="${esc(category.id)}">Smazat</button>
+          <details class="cat-more">
+            <summary aria-label="Další možnosti kategorie ${esc(category.name)}">⋯</summary>
+            <div class="cat-more-menu">
+              <button type="button" class="btn btn-small" data-action="rename-category" data-id="${esc(category.id)}">Přejmenovat</button>
+              <button type="button" class="btn btn-small btn-danger-ghost" data-action="delete-category" data-id="${esc(category.id)}">Smazat kategorii</button>
+            </div>
+          </details>
         </div>
       </div>
       ${visible.length ? `<ul class="items">${itemsHtml}</ul>` : `<p class="category-empty">Zatím tu nic není. Přidejte první položku tlačítkem + Položka.</p>`}
@@ -561,33 +625,113 @@ function render() {
   $("emptyState").hidden = visibleTotal > 0;
 }
 
+const expandedItems = new Set();
+let editingOption = null; /* { itemId, optionId } */
+
+function noteHtml(note) {
+  /* Odkaz v poznámce varianty uděláme klikací, zbytek je prostý text. */
+  return esc(note).replace(/(https?:\/\/[^\s<]+)/g,
+    '<a href="$1" target="_blank" rel="noopener noreferrer">$1</a>');
+}
+
+function optionsPanelHtml(item) {
+  const options = item.options || [];
+  const chosen = chosenOption(item);
+  const editing = editingOption && editingOption.itemId === item.id
+    ? options.find((o) => o.id === editingOption.optionId) : null;
+  const priceLabel = item.perPerson ? "Cena za osobu (Kč)" : "Cena celkem (Kč)";
+  const rows = options.map((option) => {
+    const isChosen = chosen && chosen.id === option.id;
+    const total = optionTotal(item, option);
+    const priceText = option.price > 0
+      ? (item.perPerson
+        ? money.format(option.price) + " za osobu · celkem " + money.format(total)
+        : money.format(option.price))
+      : "cena zatím neuvedena";
+    return `<li class="option-row${isChosen ? " chosen" : ""}">
+      <div class="option-main">
+        <span class="option-name">${isChosen ? "✓ " : ""}${esc(option.name)}</span>
+        <span class="option-price">${esc(priceText)}</span>
+        ${option.note ? `<span class="option-note">${noteHtml(option.note)}</span>` : ""}
+      </div>
+      <div class="option-actions">
+        ${isChosen
+          ? `<span class="chosen-badge">Tuhle bereme</span>
+             <button type="button" class="icon-btn" data-action="unchoose-option" data-id="${esc(item.id)}">Zrušit výběr</button>`
+          : `<button type="button" class="btn btn-small btn-primary" data-action="choose-option" data-id="${esc(item.id)}" data-option="${esc(option.id)}">Tuhle bereme</button>`}
+        <button type="button" class="icon-btn" data-action="edit-option" data-id="${esc(item.id)}" data-option="${esc(option.id)}">Upravit</button>
+        <button type="button" class="icon-btn danger" data-action="delete-option" data-id="${esc(item.id)}" data-option="${esc(option.id)}">Smazat</button>
+      </div>
+    </li>`;
+  }).join("");
+  return `<div class="options-panel">
+    <p class="options-intro">${options.length
+      ? (chosen
+        ? "Vybraná varianta se počítá do rozpočtu. Ostatní tu zůstávají pro srovnání."
+        : "Zatím není vybráno, takže se varianty do rozpočtu nepočítají. Až se rozhodnete, označte jednu „Tuhle bereme“.")
+      : "Sem si napište tipy, které se vám líbí, třeba 2–5 míst nebo cateringů s cenami. Až se rozhodnete, jednu označíte „Tuhle bereme“ a její cena se započítá do rozpočtu."}</p>
+    ${options.length ? `<ul class="options-list">${rows}</ul>` : ""}
+    <form class="option-form" data-option-form="${esc(item.id)}">
+      <label class="option-field-name"><span class="sr-only">Název varianty</span>
+        <input name="optionName" required placeholder="Název, např. Zámek Lnáře" value="${editing ? esc(editing.name) : ""}" autocomplete="off">
+      </label>
+      <label class="option-field-price"><span class="sr-only">${priceLabel}</span>
+        <input name="optionPrice" type="number" min="0" step="1" inputmode="numeric" placeholder="${item.perPerson ? "Cena za osobu" : "Cena celkem"}" value="${editing && editing.price ? editing.price : ""}">
+      </label>
+      <label class="option-field-note"><span class="sr-only">Poznámka nebo odkaz</span>
+        <input name="optionNote" placeholder="Poznámka nebo odkaz (nepovinné)" value="${editing ? esc(editing.note) : ""}" autocomplete="off">
+      </label>
+      <button type="submit" class="btn btn-small btn-primary">${editing ? "Uložit variantu" : "+ Přidat variantu"}</button>
+      ${editing ? `<button type="button" class="btn btn-small" data-action="cancel-edit-option" data-id="${esc(item.id)}">Zrušit úpravu</button>` : ""}
+    </form>
+  </div>`;
+}
+
 function itemHtml(item) {
   const isDone = item.done || item.status === "hotovo";
   const price = plannedOf(item);
+  const options = item.options || [];
+  const chosen = chosenOption(item);
+  const expanded = expandedItems.has(item.id);
   const details = [];
-  if (item.perPerson) {
+  if (chosen) {
+    details.push("✓ Bereme: " + chosen.name);
+    if (item.perPerson) {
+      const counts = guestCounts();
+      details.push(money.format(chosen.price) + " × " + counts.pricing + " " + guestWord(counts.pricing)
+        + (counts.confirmed > 0 ? " (potvrzených)" : ""));
+    }
+  } else if (options.length) {
+    const range = optionsRangeText(item);
+    details.push(options.length + " " + optionWord(options.length)
+      + (range ? " · " + range : "") + " · zatím nevybráno");
+    if (price > 0) details.push("do rozpočtu zatím počítáme " + money.format(price));
+  } else if (item.perPerson && price > 0) {
     const counts = guestCounts();
-    details.push(money.format(item.pricePerPerson) + " × " + counts.pricing + " " + guestWord(counts.pricing)
+    details.push(money.format(item.manualPrice) + " × " + counts.pricing + " " + guestWord(counts.pricing)
       + (counts.confirmed > 0 ? " (potvrzených)" : ""));
   }
   if (item.paid > 0 && price > item.paid) details.push("zaplaceno " + money.format(item.paid) + ", zbývá doplatit " + money.format(price - item.paid));
   else if (item.paid > 0) details.push("zaplaceno " + money.format(item.paid));
   if (item.due) details.push("termín " + new Date(item.due + "T00:00:00").toLocaleDateString("cs-CZ"));
   return `<li class="item${isDone ? " done" : ""}">
-    <label class="item-check">
-      <span class="sr-only">Označit „${esc(item.title)}“ jako hotovo</span>
-      <input type="checkbox" data-action="toggle-done" data-id="${esc(item.id)}" ${isDone ? "checked" : ""}>
-    </label>
-    <div class="item-main">
-      <div class="item-title"><span class="item-title-text">${esc(item.title)}</span><span class="pill pill-${esc(item.status)}">${esc(STATUSES[item.status])}</span></div>
-      ${details.length ? `<div class="item-details">${details.map(esc).join('<span class="sep">·</span>')}</div>` : ""}
-      ${item.note ? `<div class="item-note">${esc(item.note)}</div>` : ""}
+    <div class="item-row">
+      <label class="item-check">
+        <span class="sr-only">Označit „${esc(item.title)}“ jako hotovo</span>
+        <input type="checkbox" data-action="toggle-done" data-id="${esc(item.id)}" ${isDone ? "checked" : ""}>
+      </label>
+      <div class="item-main">
+        <div class="item-title"><span class="item-title-text">${esc(item.title)}</span><span class="pill pill-${esc(item.status)}">${esc(STATUSES[item.status])}</span></div>
+        ${details.length ? `<div class="item-details">${details.map(esc).join('<span class="sep">·</span>')}</div>` : ""}
+        ${item.note ? `<div class="item-note">${esc(item.note)}</div>` : ""}
+      </div>
+      ${price > 0 ? `<div class="item-price">${money.format(price)}${item.paid > 0 && price > item.paid ? `<small>zbývá ${money.format(price - item.paid)}</small>` : ""}</div>` : ""}
+      <div class="item-actions">
+        <button type="button" class="icon-btn options-toggle" data-action="toggle-options" data-id="${esc(item.id)}" aria-expanded="${expanded ? "true" : "false"}">${options.length ? "Varianty (" + options.length + ")" : "+ Varianty"} ${expanded ? "▴" : "▾"}</button>
+        <button type="button" class="icon-btn" data-action="edit-item" data-id="${esc(item.id)}">Upravit</button>
+      </div>
     </div>
-    ${price > 0 ? `<div class="item-price">${money.format(price)}${item.paid > 0 && price > item.paid ? `<small>zbývá ${money.format(price - item.paid)}</small>` : ""}</div>` : ""}
-    <div class="item-actions">
-      <button type="button" class="icon-btn" data-action="edit-item" data-id="${esc(item.id)}">Upravit</button>
-      <button type="button" class="icon-btn danger" data-action="delete-item" data-id="${esc(item.id)}">Smazat</button>
-    </div>
+    ${expanded ? optionsPanelHtml(item) : ""}
   </li>`;
 }
 
@@ -609,11 +753,29 @@ function fillCategorySelect(selectedId) {
     .map((c) => `<option value="${esc(c.id)}" ${c.id === selectedId ? "selected" : ""}>${esc(c.name)}</option>`)
     .join("");
 }
+let dialogItem = null;
 function updateItemPriceHint() {
   const perPerson = $("itemPerPerson").checked;
   const price = Math.max(0, Number($("itemPrice").value) || 0);
-  $("itemPriceLabel").textContent = perPerson ? "Cena za osobu (Kč)" : "Cena celkem (Kč)";
+  const chosen = dialogItem ? chosenOption(dialogItem) : null;
+  const hasOptions = dialogItem && (dialogItem.options || []).length > 0;
+  $("itemPrice").disabled = Boolean(chosen);
+  $("itemPriceLabel").textContent = chosen
+    ? "Cena z vybrané varianty"
+    : hasOptions
+      ? (perPerson ? "Orientační cena za osobu do rozpočtu (Kč)" : "Orientační cena do rozpočtu (Kč)")
+      : (perPerson ? "Cena za osobu (Kč)" : "Cena celkem (Kč)");
   $("itemPrice").placeholder = perPerson ? "Např. 1200 za hosta" : "Kolik to bude stát";
+  if (chosen) {
+    $("itemPriceHint").textContent = "Počítá se vybraná varianta „" + chosen.name + "“. "
+      + "Cenu změníte úpravou varianty v checklistu, nebo zrušením výběru.";
+    return;
+  }
+  if (hasOptions && !perPerson) {
+    $("itemPriceHint").textContent = "Varianty se do rozpočtu nepočítají, dokud jednu nevyberete. "
+      + "Sem můžete napsat orientační částku, se kterou má rozpočet zatím počítat.";
+    return;
+  }
   if (!perPerson) {
     $("itemPriceHint").textContent = "";
     return;
@@ -622,17 +784,21 @@ function updateItemPriceHint() {
   $("itemPriceHint").textContent = price > 0
     ? money.format(price) + " × " + counts.pricing + " " + guestWord(counts.pricing)
       + " = " + money.format(price * counts.pricing) + " celkem. " + pricingBasisText()
+      + (hasOptions ? " Ceny variant jsou taky za osobu." : "")
     : pricingBasisText();
 }
 function openItem(item, categoryId) {
   const data = item || blankItem({ categoryId: categoryId || (state.categories[0] && state.categories[0].id) });
+  dialogItem = item || null;
   $("itemDialogTitle").textContent = item ? "Upravit položku" : "Nová položka";
   $("itemId").value = item ? item.id : "";
+  $("itemDeleteBtn").hidden = !item;
   $("itemTitle").value = data.title;
   fillCategorySelect(data.categoryId);
   $("itemStatus").value = data.status;
   $("itemPerPerson").checked = Boolean(data.perPerson);
-  $("itemPrice").value = data.perPerson ? (data.pricePerPerson || "") : (plannedOf(data) || "");
+  const chosen = chosenOption(data);
+  $("itemPrice").value = chosen ? (chosen.price || "") : (data.manualPrice || "");
   updateItemPriceHint();
   $("itemPaid").value = data.paid || "";
   $("itemDue").value = data.due || "";
@@ -645,17 +811,22 @@ $("itemForm").addEventListener("submit", (event) => {
   event.preventDefault();
   const id = $("itemId").value;
   const num = (field) => Math.max(0, Number($(field).value) || 0);
-  const enteredPrice = num("itemPrice");
+  const existing = id ? state.items.find((i) => i.id === id) : null;
+  const chosen = existing ? chosenOption(existing) : null;
+  const enteredPrice = chosen ? Math.max(0, Number(existing.manualPrice) || 0) : num("itemPrice");
   const perPerson = $("itemPerPerson").checked;
-  const price = perPerson ? enteredPrice * guestCounts().pricing : enteredPrice;
+  const unitPrice = chosen ? Math.max(0, Number(chosen.price) || 0) : enteredPrice;
+  const price = perPerson ? unitPrice * guestCounts().pricing : unitPrice;
   const data = {
     title: $("itemTitle").value.trim(),
     categoryId: $("itemCategory").value,
     status: $("itemStatus").value,
     /* Jedna cena v UI, v datech ji držíme v obou starých polích,
-       aby starší verze aplikace počítala stejně. */
+       aby starší verze aplikace počítala stejně. Varianty a výběr
+       zůstávají na položce beze změny. */
     estimate: price, actual: price, paid: num("itemPaid"),
-    perPerson, pricePerPerson: perPerson ? enteredPrice : 0,
+    perPerson, pricePerPerson: perPerson ? unitPrice : 0,
+    manualPrice: enteredPrice,
     due: $("itemDue").value, note: $("itemNote").value.trim(),
     /* Kontakt je teď součástí poznámky, stará pole vyčistíme,
        aby se při dalším načtení do poznámky nevracel. */
@@ -757,6 +928,17 @@ $("settingsForm").addEventListener("submit", (event) => {
   toast("Nastavení uloženo.");
 });
 
+$("itemDeleteBtn").addEventListener("click", () => {
+  const id = $("itemId").value;
+  const item = state.items.find((i) => i.id === id);
+  if (item && confirm("Opravdu smazat položku „" + item.title + "“ i s jejími variantami?")) {
+    state.items = state.items.filter((i) => i.id !== id);
+    expandedItems.delete(id);
+    closeDialog($("itemDialog"));
+    render();
+    toast("Položka smazána.");
+  }
+});
 $("addItemBtn").addEventListener("click", () => openItem(null));
 $("addCategoryBtn").addEventListener("click", () => openCategory(null));
 ["searchInput", "statusFilter", "doneFilter"].forEach((id) => {
@@ -768,6 +950,45 @@ $("categories").addEventListener("click", (event) => {
   const btn = event.target.closest("[data-action]");
   if (!btn) return;
   const { action, id } = btn.dataset;
+  const item = state.items.find((i) => i.id === id);
+  if (action === "toggle-options" && item) {
+    if (expandedItems.has(id)) expandedItems.delete(id);
+    else expandedItems.add(id);
+    editingOption = null;
+    render();
+  }
+  if (action === "choose-option" && item) {
+    item.chosenOptionId = btn.dataset.option;
+    const chosen = chosenOption(item);
+    render();
+    toast(chosen ? "Vybráno: " + chosen.name + ". Cena je započítaná do rozpočtu." : "Varianta vybrána.");
+  }
+  if (action === "unchoose-option" && item) {
+    item.chosenOptionId = null;
+    render();
+    toast("Výběr zrušen. Varianty se zase nepočítají do rozpočtu.");
+  }
+  if (action === "edit-option" && item) {
+    editingOption = { itemId: id, optionId: btn.dataset.option };
+    expandedItems.add(id);
+    render();
+    const input = document.querySelector(`[data-option-form="${CSS.escape(id)}"] input[name="optionName"]`);
+    if (input) { input.focus(); input.select(); }
+  }
+  if (action === "cancel-edit-option") {
+    editingOption = null;
+    render();
+  }
+  if (action === "delete-option" && item) {
+    const option = (item.options || []).find((o) => o.id === btn.dataset.option);
+    if (option && confirm("Smazat variantu „" + option.name + "“?")) {
+      item.options = item.options.filter((o) => o.id !== option.id);
+      if (item.chosenOptionId === option.id) item.chosenOptionId = null;
+      if (editingOption && editingOption.optionId === option.id) editingOption = null;
+      render();
+      toast("Varianta smazána.");
+    }
+  }
   if (action === "add-item") openItem(null, id);
   if (action === "rename-category") openCategory(state.categories.find((c) => c.id === id));
   if (action === "edit-item") openItem(state.items.find((i) => i.id === id));
@@ -798,6 +1019,31 @@ $("categories").addEventListener("click", (event) => {
       render();
       toast("Kategorie smazána, položky přesunuty.");
     }
+  }
+});
+$("categories").addEventListener("submit", (event) => {
+  const form = event.target.closest("[data-option-form]");
+  if (!form) return;
+  event.preventDefault();
+  const item = state.items.find((i) => i.id === form.dataset.optionForm);
+  if (!item) return;
+  const name = form.elements.optionName.value.trim();
+  if (!name) return;
+  const price = Math.max(0, Number(form.elements.optionPrice.value) || 0);
+  const note = form.elements.optionNote.value.trim();
+  if (!Array.isArray(item.options)) item.options = [];
+  if (editingOption && editingOption.itemId === item.id) {
+    const option = item.options.find((o) => o.id === editingOption.optionId);
+    if (option) Object.assign(option, { name, price, note });
+    editingOption = null;
+    render();
+    toast("Varianta uložena.");
+  } else {
+    item.options.push({ id: uid(), name, price, note });
+    render();
+    toast("Varianta „" + name + "“ přidána. Do rozpočtu se započítá, až ji označíte „Tuhle bereme“.");
+    const input = document.querySelector(`[data-option-form="${CSS.escape(item.id)}"] input[name="optionName"]`);
+    if (input) input.focus();
   }
 });
 $("categories").addEventListener("change", (event) => {
@@ -863,7 +1109,16 @@ $("importForm").addEventListener("submit", (event) => {
       const categoryId = categoryMap.get(item.categoryId);
       const key = categoryId + "|" + item.title.toLowerCase();
       if (!existingTitles.has(key)) {
-        state.items.push(blankItem(Object.assign({}, item, { id: uid(), categoryId })));
+        const optionIdMap = new Map();
+        const options = (item.options || []).map((o) => {
+          const copy = { id: uid(), name: o.name, price: o.price, note: o.note };
+          optionIdMap.set(o.id, copy.id);
+          return copy;
+        });
+        state.items.push(blankItem(Object.assign({}, item, {
+          id: uid(), categoryId, options,
+          chosenOptionId: optionIdMap.get(item.chosenOptionId) || null,
+        })));
         existingTitles.add(key);
         added += 1;
       }
