@@ -25,6 +25,16 @@ const SEED = [
   ["Ostatní", ["Dárky pro rodiče a svědky", "Harmonogram svatebního dne", "Záložní plán při dešti"]],
 ];
 
+const CATEGORY_COLORS = [
+  "#7d8c6f", "#b08d57", "#a26769", "#5f7a8a", "#8a7ca8",
+  "#c08552", "#6a9a8b", "#b56576", "#7f8c5c", "#96705a",
+  "#5e8c7b", "#a8875a", "#7a6a9a", "#9a6a7a", "#6a7a9a",
+];
+function categoryColor(categoryId) {
+  const index = state.categories.findIndex((c) => c.id === categoryId);
+  return CATEGORY_COLORS[Math.abs(index) % CATEGORY_COLORS.length];
+}
+
 const $ = (id) => document.getElementById(id);
 const money = new Intl.NumberFormat("cs-CZ", { style: "currency", currency: "CZK", maximumFractionDigits: 0 });
 
@@ -58,17 +68,29 @@ function normalize(raw) {
   const num = (v) => Math.max(0, Number(v) || 0);
   const items = raw.items
     .filter((i) => i && typeof i.title === "string" && i.title.trim())
-    .map((i) => blankItem({
-      id: String(i.id || uid()),
-      categoryId: ids.has(i.categoryId) ? i.categoryId : categories[0].id,
-      title: i.title.trim(),
-      estimate: num(i.estimate), actual: num(i.actual), paid: num(i.paid),
-      status: STATUSES[i.status] ? i.status : "k_reseni",
-      due: typeof i.due === "string" ? i.due : "",
-      note: String(i.note || ""), contactName: String(i.contactName || ""),
-      contactPhone: String(i.contactPhone || ""), contactEmail: String(i.contactEmail || ""),
-      contactWeb: String(i.contactWeb || ""), done: Boolean(i.done),
-    }));
+    .map((i) => {
+      /* Starší verze měla kontakt v samostatných polích. Teď je jen jedna
+         poznámka, takže kontakt do ní přesuneme a nic neztratíme.
+         Původní pole v datech necháváme, aby starší verze data nerozbila. */
+      let note = String(i.note || "").trim();
+      const contactParts = [i.contactName, i.contactPhone, i.contactEmail, i.contactWeb]
+        .map((v) => String(v || "").trim()).filter(Boolean)
+        .filter((v) => !note.toLowerCase().includes(v.toLowerCase()));
+      if (contactParts.length) {
+        note = (note ? note + "\n" : "") + contactParts.join(" · ");
+      }
+      return blankItem({
+        id: String(i.id || uid()),
+        categoryId: ids.has(i.categoryId) ? i.categoryId : categories[0].id,
+        title: i.title.trim(),
+        estimate: num(i.estimate), actual: num(i.actual), paid: num(i.paid),
+        status: STATUSES[i.status] ? i.status : "k_reseni",
+        due: typeof i.due === "string" ? i.due : "",
+        note, contactName: String(i.contactName || ""),
+        contactPhone: String(i.contactPhone || ""), contactEmail: String(i.contactEmail || ""),
+        contactWeb: String(i.contactWeb || ""), done: Boolean(i.done),
+      });
+    });
   return {
     version: 1,
     budget: raw.budget === null || raw.budget === "" || raw.budget === undefined ? null : Math.max(0, Number(raw.budget) || 0),
@@ -107,48 +129,15 @@ let applyingRemote = false;
 let lastKnownStateJson = JSON.stringify(state);
 let lastSyncAt = null;
 
-function loadSyncConfig() {
-  try {
-    const raw = localStorage.getItem(SYNC_STORAGE_KEY);
-    if (raw) {
-      const parsed = JSON.parse(raw);
-      if (parsed && typeof parsed.apiKey === "string" && parsed.apiKey
-        && typeof parsed.binId === "string" && parsed.binId) {
-        return { apiKey: parsed.apiKey, binId: parsed.binId };
-      }
-    }
-  } catch (e) { /* poškozená konfigurace: jedeme lokálně */ }
-  return null;
-}
 function storeSyncConfig() {
   if (syncConfig) localStorage.setItem(SYNC_STORAGE_KEY, JSON.stringify(syncConfig));
   else localStorage.removeItem(SYNC_STORAGE_KEY);
 }
-function encodeSyncHash(config) {
-  const bytes = new TextEncoder().encode(JSON.stringify(config));
-  let binary = "";
-  bytes.forEach((b) => { binary += String.fromCharCode(b); });
-  return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
-}
-function decodeSyncHash(value) {
-  try {
-    const base64 = value.replace(/-/g, "+").replace(/_/g, "/");
-    const binary = atob(base64 + "=".repeat((4 - (base64.length % 4)) % 4));
-    const bytes = Uint8Array.from(binary, (ch) => ch.charCodeAt(0));
-    const parsed = JSON.parse(new TextDecoder().decode(bytes));
-    if (parsed && typeof parsed.apiKey === "string" && parsed.apiKey
-      && typeof parsed.binId === "string" && parsed.binId) {
-      return { apiKey: parsed.apiKey, binId: parsed.binId };
-    }
-  } catch (e) { /* neplatný odkaz */ }
-  return null;
-}
 function readSyncHash() {
-  const match = location.hash.match(/[#&]sync=([A-Za-z0-9_-]+)/);
-  if (!match) return null;
-  const config = decodeSyncHash(match[1]);
-  history.replaceState(null, "", location.pathname + location.search);
-  return config;
+  /* Starý sdílený odkaz mohl nést konfiguraci v hashi. Pevná konfigurace
+     má přednost, hash jen uklidíme z adresního řádku. */
+  if (location.hash) history.replaceState(null, "", location.pathname + location.search);
+  return null;
 }
 function isDefaultState(value) {
   return JSON.stringify(value) === JSON.stringify(seedState());
@@ -188,23 +177,12 @@ function setSyncStatus(kind, text) {
   el.className = "sync-status" + (kind ? " " + kind : "");
 }
 function renderSync() {
-  const connected = Boolean(syncConfig);
-  $("syncCopyLinkBtn").hidden = !connected;
-  $("syncRefreshBtn").hidden = !connected;
-  $("syncDisconnectBtn").hidden = true;
-  if (connected) {
-    $("syncApiKey").value = syncConfig.apiKey;
-    $("syncBinId").value = syncConfig.binId;
-    const when = lastSyncAt
-      ? " Naposledy synchronizováno " + lastSyncAt.toLocaleTimeString("cs-CZ", { hour: "2-digit", minute: "2-digit" }) + "."
-      : "";
-    $("syncInfo").textContent = "Připojeno ke sdílenému úložišti. Změny se ukládají automaticky, "
-      + "druhé zařízení je uvidí po otevření aplikace nebo po kliknutí na Načíst čerstvá data." + when
-      + " Když budete upravovat oba najednou, platí poslední uložená verze.";
-  } else {
-    $("syncInfo").textContent = "Zatím nejste připojeni, data jsou jen v tomto zařízení. "
-      + "Když budete upravovat oba najednou, platí poslední uložená verze, proto si před větší úpravou načtěte čerstvá data.";
-  }
+  const when = lastSyncAt
+    ? " Naposledy uloženo v " + lastSyncAt.toLocaleTimeString("cs-CZ", { hour: "2-digit", minute: "2-digit" }) + "."
+    : "";
+  $("syncInfo").textContent = "Data se ukládají automaticky a Matěj i Soňa vidí totéž. "
+    + "Nic se nikam nezadává, stačí otevřít odkaz. Když budete upravovat oba najednou, platí poslední uložená verze, "
+    + "proto si před větší úpravou klikněte nahoře na Načíst čerstvá data." + when;
 }
 function scheduleSync() {
   if (!syncConfig || applyingRemote) return;
@@ -268,11 +246,7 @@ async function pullFromBin(options) {
   if (opts.confirmOverwrite && !isDefaultState(state)
     && !confirm("Ve sdíleném úložišti jsou jiná data než v tomto zařízení. Přepsat data v tomto zařízení těmi sdílenými?")) {
     if (opts.disconnectOnCancel) {
-      syncConfig = null;
-      storeSyncConfig();
-      $("syncApiKey").value = "";
-      $("syncBinId").value = "";
-      setSyncStatus("", "Jen v tomto zařízení");
+      setSyncStatus("ok", "Ponechána data v tomto zařízení");
       renderSync();
     } else {
       setSyncStatus("ok", "Ponechána data v tomto zařízení");
@@ -300,11 +274,6 @@ function plannedOf(item) { return item.actual > 0 ? item.actual : item.estimate;
 function esc(value) {
   return String(value ?? "").replace(/[&<>"']/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch]));
 }
-function safeWeb(url) {
-  const value = String(url || "").trim();
-  if (!value) return "";
-  return /^https?:\/\//i.test(value) ? value : "https://" + value;
-}
 function toast(message) {
   const el = $("toast");
   el.textContent = message;
@@ -313,8 +282,95 @@ function toast(message) {
   toast.timer = setTimeout(() => el.classList.remove("show"), 3200);
 }
 
+let activeCategoryId = null;
+
+function categoryTotals() {
+  return state.categories.map((category) => {
+    const items = state.items.filter((i) => i.categoryId === category.id);
+    return {
+      category,
+      planned: items.reduce((sum, i) => sum + plannedOf(i), 0),
+      paid: items.reduce((sum, i) => sum + i.paid, 0),
+      done: items.filter((i) => i.done || i.status === "hotovo").length,
+      total: items.length,
+    };
+  });
+}
+
+function renderChart(totals, planned) {
+  const withMoney = totals.filter((t) => t.planned > 0)
+    .sort((a, b) => b.planned - a.planned);
+  const donut = $("donut");
+  const legend = $("legend");
+  $("chartEmpty").hidden = withMoney.length > 0;
+  $("donutCenterValue").textContent = money.format(planned);
+  $("donutCenterLabel").textContent = "Rozděleno";
+  $("donutCenterSub").textContent = state.budget
+    ? "z rozpočtu " + money.format(state.budget)
+    : "rozpočet zatím není nastavený";
+
+  const radius = 78;
+  const circumference = 2 * Math.PI * radius;
+  let offset = 0;
+  const segments = withMoney.map((t) => {
+    const share = planned > 0 ? t.planned / planned : 0;
+    const length = Math.max(0, share * circumference - (withMoney.length > 1 ? 3 : 0));
+    const seg = `<circle class="donut-seg${activeCategoryId && activeCategoryId !== t.category.id ? " dim" : ""}${activeCategoryId === t.category.id ? " active" : ""}" data-chart-category="${esc(t.category.id)}" cx="100" cy="100" r="${radius}" stroke="${categoryColor(t.category.id)}" stroke-dasharray="${length.toFixed(2)} ${(circumference - length).toFixed(2)}" stroke-dashoffset="${(-offset).toFixed(2)}"><title>${esc(t.category.name)}: ${esc(money.format(t.planned))}</title></circle>`;
+    offset += share * circumference;
+    return seg;
+  }).join("");
+  donut.innerHTML = `<circle class="donut-track" cx="100" cy="100" r="${radius}"></circle>` + segments;
+  $("donutWrap").setAttribute("aria-label", withMoney.length
+    ? "Graf výdajů: " + withMoney.map((t) => t.category.name + " " + money.format(t.planned)).join(", ")
+    : "Graf výdajů je zatím prázdný, u položek nejsou vyplněné ceny.");
+
+  const maxPlanned = withMoney.length ? withMoney[0].planned : 0;
+  legend.innerHTML = withMoney.map((t) => {
+    const pct = planned > 0 ? Math.round((t.planned / planned) * 100) : 0;
+    const barPct = maxPlanned > 0 ? Math.max(3, Math.round((t.planned / maxPlanned) * 100)) : 0;
+    const paidPct = t.planned > 0 ? Math.min(100, Math.round((t.paid / t.planned) * 100)) : 0;
+    const sub = t.paid > 0
+      ? "zaplaceno " + money.format(t.paid) + " · zbývá doplatit " + money.format(Math.max(0, t.planned - t.paid))
+      : "zatím nic zaplaceno";
+    return `<button type="button" class="legend-item${activeCategoryId && activeCategoryId !== t.category.id ? " dim" : ""}${activeCategoryId === t.category.id ? " active" : ""}" data-chart-category="${esc(t.category.id)}" aria-label="Ukázat kategorii ${esc(t.category.name)} v checklistu">
+      <span class="legend-top">
+        <span class="legend-dot" style="background:${categoryColor(t.category.id)}"></span>
+        <span class="legend-name">${esc(t.category.name)}</span>
+        <span class="legend-amount">${money.format(t.planned)}</span>
+        <span class="legend-pct">${pct} %</span>
+      </span>
+      <span class="legend-bar"><span class="legend-bar-fill" style="display:block;width:${barPct}%;background:${categoryColor(t.category.id)}"><span class="legend-bar-paid" style="width:${paidPct}%"></span></span></span>
+      <span class="legend-sub">${sub} · hotovo ${t.done} z ${t.total}</span>
+    </button>`;
+  }).join("");
+
+  const active = withMoney.find((t) => t.category.id === activeCategoryId);
+  $("chartDetail").innerHTML = active
+    ? `<strong>${esc(active.category.name)}:</strong> ${money.format(active.planned)}`
+      + (planned > 0 ? " (" + Math.round((active.planned / planned) * 100) + " % rozdělených peněz)" : "")
+      + ". Klepnutím se přesunete do checklistu."
+    : (withMoney.length
+      ? "Klepněte na kategorii v grafu a ukáže se v checklistu. Tmavší část sloupce je už zaplacená."
+      : "Až vyplníte první ceny, graf ukáže, kam peníze jdou.");
+}
+
+function setActiveCategory(categoryId, scroll) {
+  activeCategoryId = categoryId;
+  render();
+  if (scroll && categoryId) {
+    const el = document.querySelector(`[data-category="${CSS.escape(categoryId)}"]`);
+    if (el) {
+      el.scrollIntoView({ behavior: "smooth", block: "start" });
+      el.classList.remove("flash");
+      void el.offsetWidth;
+      el.classList.add("flash");
+    }
+  }
+}
+
 function render() {
   save();
+  const totals = categoryTotals();
   const planned = state.items.reduce((sum, i) => sum + plannedOf(i), 0);
   const paid = state.items.reduce((sum, i) => sum + i.paid, 0);
   const doneCount = state.items.filter((i) => i.done || i.status === "hotovo").length;
@@ -323,6 +379,7 @@ function render() {
   $("sumPlanned").textContent = money.format(planned);
   $("sumPaid").textContent = money.format(paid);
   $("sumToPay").textContent = money.format(Math.max(0, planned - paid));
+  $("sumChecklist").textContent = doneCount + " z " + state.items.length;
   const remainingEl = $("sumRemaining");
   const fill = $("progressFill");
   if (state.budget === null) {
@@ -331,7 +388,10 @@ function render() {
     fill.style.width = "0%";
     fill.classList.remove("over");
     $("progressBar").setAttribute("aria-valuenow", "0");
-    $("progressText").textContent = "Rozpočet zatím není nastavený. Nastavte ho tlačítkem vpravo nahoře.";
+    $("progressText").textContent = "Rozpočet zatím není nastavený. Nastavte ho tlačítkem vpravo nahoře a hned uvidíte, kolik zbývá.";
+    $("summarySentence").textContent = planned > 0
+      ? "Zatím máte rozděleno " + money.format(planned) + ". Nastavte celkový rozpočet a uvidíte, kolik ještě zbývá."
+      : "Zatím nejsou vyplněné žádné ceny. Nastavte rozpočet a u položek doplňte, kolik budou stát.";
   } else {
     const remaining = state.budget - planned;
     remainingEl.textContent = money.format(remaining);
@@ -341,10 +401,14 @@ function render() {
     fill.classList.toggle("over", remaining < 0);
     $("progressBar").setAttribute("aria-valuenow", String(pct));
     $("progressText").textContent = remaining < 0
-      ? "Rozpočet je přečerpaný o " + money.format(-remaining) + "."
-      : "Naplánováno je " + pct + " % rozpočtu.";
+      ? "Pozor, rozpočet je přečerpaný o " + money.format(-remaining) + ". Někde bude potřeba ubrat."
+      : "Rozděleno je " + pct + " % rozpočtu, volných zbývá " + money.format(remaining) + ".";
+    $("summarySentence").textContent = remaining < 0
+      ? "Rozpočet " + money.format(state.budget) + " je přečerpaný o " + money.format(-remaining) + "."
+      : "Z rozpočtu " + money.format(state.budget) + " je rozděleno " + money.format(planned)
+        + " a volných zbývá " + money.format(remaining) + ". Zaplaceno už máte " + money.format(paid) + ".";
   }
-  $("checklistText").textContent = "Checklist: " + doneCount + " z " + state.items.length + " hotovo";
+  renderChart(totals, planned);
 
   const countdown = $("countdown");
   if (state.weddingDate) {
@@ -386,9 +450,12 @@ function render() {
     const itemsHtml = visible.map((item) => itemHtml(item)).join("");
     return `<section class="category" data-category="${esc(category.id)}">
       <div class="category-head">
-        <div>
-          <h3>${esc(category.name)}</h3>
-          <div class="category-meta">${catDone} z ${all.length} hotovo · naplánováno ${money.format(catPlanned)} · zaplaceno ${money.format(catPaid)}</div>
+        <div class="category-title">
+          <span class="category-dot" style="background:${categoryColor(category.id)}"></span>
+          <div>
+            <h3>${esc(category.name)}</h3>
+            <div class="category-meta">hotovo ${catDone} z ${all.length}${catPlanned > 0 ? ` · celkem <strong>${money.format(catPlanned)}</strong>` : " · zatím bez cen"}${catPaid > 0 ? ` · zaplaceno ${money.format(catPaid)}` : ""}</div>
+          </div>
         </div>
         <div class="category-actions">
           <button type="button" class="btn btn-small" data-action="add-item" data-id="${esc(category.id)}">+ Položka</button>
@@ -405,17 +472,11 @@ function render() {
 
 function itemHtml(item) {
   const isDone = item.done || item.status === "hotovo";
+  const price = plannedOf(item);
   const details = [];
-  if (item.estimate > 0) details.push("odhad " + money.format(item.estimate));
-  if (item.actual > 0) details.push("cena " + money.format(item.actual));
-  if (item.paid > 0) details.push("zaplaceno " + money.format(item.paid));
-  if (plannedOf(item) > item.paid && item.paid > 0) details.push("zbývá doplatit " + money.format(plannedOf(item) - item.paid));
+  if (item.paid > 0 && price > item.paid) details.push("zaplaceno " + money.format(item.paid) + ", zbývá doplatit " + money.format(price - item.paid));
+  else if (item.paid > 0) details.push("zaplaceno " + money.format(item.paid));
   if (item.due) details.push("termín " + new Date(item.due + "T00:00:00").toLocaleDateString("cs-CZ"));
-  const contact = [];
-  if (item.contactName) contact.push(`<span>${esc(item.contactName)}</span>`);
-  if (item.contactPhone) contact.push(`<a href="tel:${esc(item.contactPhone.replace(/\s+/g, ""))}">${esc(item.contactPhone)}</a>`);
-  if (item.contactEmail) contact.push(`<a href="mailto:${esc(item.contactEmail)}">${esc(item.contactEmail)}</a>`);
-  if (item.contactWeb) contact.push(`<a href="${esc(safeWeb(item.contactWeb))}" target="_blank" rel="noopener noreferrer">web</a>`);
   return `<li class="item${isDone ? " done" : ""}">
     <label class="item-check">
       <span class="sr-only">Označit „${esc(item.title)}“ jako hotovo</span>
@@ -424,9 +485,9 @@ function itemHtml(item) {
     <div class="item-main">
       <div class="item-title"><span class="item-title-text">${esc(item.title)}</span><span class="pill pill-${esc(item.status)}">${esc(STATUSES[item.status])}</span></div>
       ${details.length ? `<div class="item-details">${details.map(esc).join('<span class="sep">·</span>')}</div>` : ""}
-      ${contact.length ? `<div class="item-contact">${contact.join("")}</div>` : ""}
       ${item.note ? `<div class="item-note">${esc(item.note)}</div>` : ""}
     </div>
+    ${price > 0 ? `<div class="item-price">${money.format(price)}${item.paid > 0 && price > item.paid ? `<small>zbývá ${money.format(price - item.paid)}</small>` : ""}</div>` : ""}
     <div class="item-actions">
       <button type="button" class="icon-btn" data-action="edit-item" data-id="${esc(item.id)}">Upravit</button>
       <button type="button" class="icon-btn danger" data-action="delete-item" data-id="${esc(item.id)}">Smazat</button>
@@ -459,14 +520,9 @@ function openItem(item, categoryId) {
   $("itemTitle").value = data.title;
   fillCategorySelect(data.categoryId);
   $("itemStatus").value = data.status;
-  $("itemEstimate").value = data.estimate || "";
-  $("itemActual").value = data.actual || "";
+  $("itemPrice").value = plannedOf(data) || "";
   $("itemPaid").value = data.paid || "";
   $("itemDue").value = data.due || "";
-  $("contactName").value = data.contactName;
-  $("contactPhone").value = data.contactPhone;
-  $("contactEmail").value = data.contactEmail;
-  $("contactWeb").value = data.contactWeb;
   $("itemNote").value = data.note;
   $("itemDone").checked = Boolean(data.done);
   openDialog("itemDialog");
@@ -476,14 +532,18 @@ $("itemForm").addEventListener("submit", (event) => {
   event.preventDefault();
   const id = $("itemId").value;
   const num = (field) => Math.max(0, Number($(field).value) || 0);
+  const price = num("itemPrice");
   const data = {
     title: $("itemTitle").value.trim(),
     categoryId: $("itemCategory").value,
     status: $("itemStatus").value,
-    estimate: num("itemEstimate"), actual: num("itemActual"), paid: num("itemPaid"),
+    /* Jedna cena v UI, v datech ji držíme v obou starých polích,
+       aby starší verze aplikace počítala stejně. */
+    estimate: price, actual: price, paid: num("itemPaid"),
     due: $("itemDue").value, note: $("itemNote").value.trim(),
-    contactName: $("contactName").value.trim(), contactPhone: $("contactPhone").value.trim(),
-    contactEmail: $("contactEmail").value.trim(), contactWeb: $("contactWeb").value.trim(),
+    /* Kontakt je teď součástí poznámky, stará pole vyčistíme,
+       aby se při dalším načtení do poznámky nevracel. */
+    contactName: "", contactPhone: "", contactEmail: "", contactWeb: "",
     done: $("itemDone").checked,
   };
   if (!data.title) return;
@@ -678,61 +738,8 @@ $("resetBtn").addEventListener("click", () => {
   toast("Organizér je resetovaný do výchozího stavu.");
 });
 
-/* --- Ovládání sdíleného úložiště --- */
-$("syncCreateBtn").addEventListener("click", async () => {
-  const apiKey = $("syncApiKey").value.trim();
-  if (!apiKey) {
-    alert("Nejdřív vložte Master Key z JSONBin (API Keys → Master Key).");
-    $("syncApiKey").focus();
-    return;
-  }
-  setSyncStatus("busy", "Vytvářím úložiště…");
-  try {
-    const created = await jsonbinRequest({ apiKey, binId: "" }, "", {
-      method: "POST",
-      headers: { "X-Bin-Name": "Organizer svatby", "X-Bin-Private": "true" },
-      body: JSON.stringify(syncPayload()),
-    });
-    const binId = created && ((created.metadata && created.metadata.id) || created.id);
-    if (!binId) throw new Error("JSONBin nevrátil ID úložiště.");
-    syncConfig = { apiKey, binId: String(binId) };
-    storeSyncConfig();
-    lastKnownStateJson = JSON.stringify(state);
-    lastSyncAt = new Date();
-    setSyncStatus("ok", "Úložiště vytvořeno, data uložena");
-    renderSync();
-    toast("Sdílené úložiště je vytvořené. Teď zkopírujte sdílený odkaz a pošlete ho Soně.");
-  } catch (e) {
-    setSyncStatus("error", "Úložiště se nepodařilo vytvořit");
-    alert("Úložiště se nepodařilo vytvořit. Zkontrolujte Master Key a připojení k internetu.\n\n" + e.message);
-    renderSync();
-  }
-});
-$("syncConnectBtn").addEventListener("click", async () => {
-  const apiKey = $("syncApiKey").value.trim();
-  const binId = $("syncBinId").value.trim();
-  if (!apiKey || !binId) {
-    alert("Pro připojení existujícího úložiště vyplňte Master Key i ID úložiště (bin ID).");
-    return;
-  }
-  const previous = syncConfig;
-  syncConfig = { apiKey, binId };
-  const ok = await pullFromBin({ confirmOverwrite: true, allowUploadLocal: true, disconnectOnCancel: true });
-  if (ok) {
-    storeSyncConfig();
-    renderSync();
-    toast("Připojeno ke sdílenému úložišti.");
-  } else if (!syncConfig) {
-    /* uživatel přepsání odmítl, konfigurace už je odpojená */
-    renderSync();
-  } else {
-    syncConfig = previous;
-    storeSyncConfig();
-    renderSync();
-  }
-});
+/* --- Sdílená data: kopírování odkazu a ruční obnova --- */
 $("syncCopyLinkBtn").addEventListener("click", async () => {
-  if (!syncConfig) return;
   const url = location.origin + location.pathname;
   try {
     await navigator.clipboard.writeText(url);
@@ -747,18 +754,30 @@ $("syncRefreshBtn").addEventListener("click", async () => {
   const ok = await pullFromBin({ confirmOverwrite: dirty, allowUploadLocal: false });
   if (ok) toast("Čerstvá data načtena.");
 });
-$("syncDisconnectBtn").addEventListener("click", () => {
-  if (!confirm("Odpojit sdílené úložiště na tomto zařízení? Data v zařízení i v úložišti zůstanou, jen se přestanou synchronizovat.")) return;
-  clearTimeout(syncTimer);
-  syncConfig = null;
-  storeSyncConfig();
-  lastSyncAt = null;
-  $("syncApiKey").value = "";
-  $("syncBinId").value = "";
-  setSyncStatus("", "Jen v tomto zařízení");
-  renderSync();
-  toast("Odpojeno. Data jsou teď jen v tomto zařízení.");
+
+/* --- Interaktivní graf: zvýraznění a skok do checklistu --- */
+document.addEventListener("click", (event) => {
+  const target = event.target.closest("[data-chart-category]");
+  if (!target) return;
+  const categoryId = target.dataset.chartCategory;
+  $("searchInput").value = "";
+  $("statusFilter").value = "";
+  $("doneFilter").value = "";
+  setActiveCategory(categoryId, true);
 });
+document.addEventListener("mouseover", (event) => {
+  const target = event.target.closest("[data-chart-category]");
+  if (target && target.dataset.chartCategory !== activeCategoryId) {
+    setActiveCategory(target.dataset.chartCategory, false);
+  }
+});
+document.addEventListener("focusin", (event) => {
+  const target = event.target.closest && event.target.closest("[data-chart-category]");
+  if (target && target.dataset.chartCategory !== activeCategoryId) {
+    setActiveCategory(target.dataset.chartCategory, false);
+  }
+});
+
 window.addEventListener("offline", () => {
   if (syncConfig) setSyncStatus("error", "Offline, změny se uloží po připojení");
 });
