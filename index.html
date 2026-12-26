@@ -4,14 +4,14 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Organizér svatby</title>
-<meta name="description" content="Přehledný organizér svatby: checklist, rozpočet a graf výdajů. Data se sdílejí automaticky, takže Matěj i Soňa vidí totéž.">
-<link rel="stylesheet" href="style.css?v=4">
+<meta name="description" content="Přehledný organizér svatby: checklist, rozpočet, graf výdajů a seznam hostů. Data se sdílejí automaticky, takže Matěj i Soňa vidí totéž.">
+<link rel="stylesheet" href="style.css?v=5">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ccircle cx='38' cy='58' r='26' fill='none' stroke='%23b08d57' stroke-width='7'/%3E%3Ccircle cx='62' cy='58' r='26' fill='none' stroke='%237d8c6f' stroke-width='7'/%3E%3C/svg%3E">
 </head>
 <body>
 <header class="hero">
   <div class="wrap">
-    <p class="eyebrow">Checklist · rozpočet · klid</p>
+    <p class="eyebrow">Checklist · rozpočet · hosté · klid</p>
     <h1>Organizér svatby</h1>
     <p class="lead">Všechno důležité na jednom místě. Co je potřeba zařídit, kolik to bude stát a kolik z rozpočtu ještě zbývá.</p>
     <p class="countdown" id="countdown" aria-live="polite"></p>
@@ -66,6 +66,38 @@
       <span>Až u některé položky vyplníte cenu, objeví se tady, kam peníze z rozpočtu jdou. Začněte třeba místem, cateringem a fotografem.</span>
     </div>
     <div id="legend" class="legend" aria-label="Výdaje podle kategorií"></div>
+  </section>
+
+  <section class="panel guests" aria-labelledby="guestsTitle">
+    <div class="guests-layout">
+      <div class="guests-intro">
+        <h2 id="guestsTitle">Hosté</h2>
+        <p class="panel-sub">Pište sem všechny pozvané. U každého pak označte, jestli už potvrdil účast.</p>
+        <div class="guest-stats" aria-live="polite">
+          <div class="guest-stat">
+            <strong id="guestTotal">0</strong>
+            <span id="guestTotalLabel">hostů celkem</span>
+          </div>
+          <div class="guest-stat guest-stat-accent">
+            <strong id="guestConfirmed">0</strong>
+            <span>potvrdilo účast</span>
+          </div>
+        </div>
+        <p class="guest-pricing-note" id="guestPricingNote"></p>
+      </div>
+
+      <div class="guests-main">
+        <form id="guestForm" class="guest-form">
+          <label class="search">
+            <span class="sr-only">Jméno hosta</span>
+            <input id="guestName" placeholder="Jméno hosta, např. Jana Nováková" autocomplete="off">
+          </label>
+          <button type="submit" class="btn btn-primary">+ Přidat hosta</button>
+        </form>
+        <p class="hint guest-hint">Tip: můžete napsat i víc jmen najednou, oddělte je čárkou.</p>
+        <div id="guestList" class="guest-list" aria-live="polite"></div>
+      </div>
+    </div>
   </section>
 
   <section class="panel tools" aria-label="Checklist">
@@ -150,7 +182,7 @@
           <option value="hotovo">Hotovo</option>
         </select>
       </label>
-      <label>Cena (Kč)
+      <label><span id="itemPriceLabel">Cena celkem (Kč)</span>
         <input id="itemPrice" type="number" min="0" step="1" inputmode="numeric" placeholder="Kolik to bude stát">
       </label>
       <label>Z toho už zaplaceno (Kč)
@@ -160,6 +192,12 @@
         <input id="itemDue" type="date">
       </label>
     </div>
+    <label class="checkline per-person-line">
+      <input type="checkbox" id="itemPerPerson">
+      <span><strong>Cena za osobu</strong><br>
+      <span class="checkline-sub">Hodí se třeba u cateringu. Zadáte cenu za jednoho hosta a celková cena se sama spočítá podle počtu hostů.</span></span>
+    </label>
+    <p class="hint price-hint" id="itemPriceHint" aria-live="polite"></p>
     <label>Poznámka
       <textarea id="itemNote" rows="3" placeholder="Kontakt, telefon, web, co je domluvené, tipy… všechno sem."></textarea>
     </label>
@@ -216,6 +254,6 @@
 </dialog>
 
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
-<script src="app.js?v=4"></script>
+<script src="app.js?v=5"></script>
 </body>
 </html>

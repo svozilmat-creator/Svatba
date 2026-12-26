@@ -1,6 +1,6 @@
 # Organizér svatby
 
-Přehledná webová aplikace pro organizaci svatby: checklist, rozpočet a graf výdajů. Běží na GitHub Pages na adrese https://svozilmat-creator.github.io/Svatba/ a nepotřebuje žádný vlastní server ani instalaci. Matěj i Soňa vidí stejná data, nic se nikam nezadává.
+Přehledná webová aplikace pro organizaci svatby: checklist, rozpočet, graf výdajů a seznam hostů. Běží na GitHub Pages na adrese https://svozilmat-creator.github.io/Svatba/ a nepotřebuje žádný vlastní server ani instalaci. Matěj i Soňa vidí stejná data, nic se nikam nezadává.
 
 ## Co umí
 
@@ -8,6 +8,8 @@ Přehledná webová aplikace pro organizaci svatby: checklist, rozpočet a graf 
 - **Interaktivní graf výdajů:** donut graf a sloupce podle kategorií s částkami a procenty. Klepnutí na kategorii ji zvýrazní a přesune do checklistu, tmavší část sloupce ukazuje už zaplacenou část. Když nejsou vyplněné žádné ceny, graf ukáže návod, jak začít.
 - **Jednoduchý checklist:** 15 přednastavených kategorií (Místo, Catering, DJ / hudba, Fotograf, Kameraman, Květiny, Šaty a oblek, Prsteny, Dort, Výzdoba, Doprava, Ubytování, Pozvánky, Obřad, Ostatní) s klasickými položkami. Vlastní kategorie jdou přidat, přejmenovat i smazat; položky ze smazané kategorie se přesunou jinam, nic se neztratí.
 - **Jednoduchá položka:** název, kategorie, stav (k řešení / domluveno / zaplaceno / hotovo), jedna cena, kolik z ní už je zaplaceno, nepovinný termín a **jedna poznámka** na kontakt, telefon, web i tipy. Žádná další pole.
+- **Seznam hostů:** samostatná přehledná sekce s velkým počtem hostů a počtem potvrzených. Hosty jde přidávat po jednom i víc najednou (jména oddělená čárkou), označit potvrzenou účast a mazat.
+- **Cena za osobu:** u položky jde zapnout přepínač „Cena za osobu“ (typicky catering). Zadá se cena za jednoho hosta a celková cena se sama počítá podle počtu hostů. Počítá se z potvrzených hostů, pokud už někdo potvrdil; dokud nepotvrdil nikdo, počítá se ze všech pozvaných. V aplikaci je to vždy napsané, ať je jasné, z čeho cena vychází. Změna seznamu hostů okamžitě přepočítá položky, souhrn i graf.
 - Odškrtávání, součty po kategoriích, hledání a filtry podle stavu i hotovo/nehotovo.
 - Volitelné datum svatby s odpočtem dní.
 - Záloha exportem a importem JSON, reset do výchozího stavu po dvojím potvrzení.
@@ -22,7 +24,7 @@ Data se ukládají do společného úložiště JSONBin.io a aplikace je při ot
 
 ## Kompatibilita dat
 
-Datový formát zůstává zpětně kompatibilní se starší verzí aplikace. Jedna cena z formuláře se ukládá do obou původních cenových polí, takže starší verze počítá stejně. Kontaktní údaje ze starších dat se při načtení přesunou do poznámky položky, nic se neztrácí.
+Datový formát zůstává zpětně kompatibilní se starší verzí aplikace. Jedna cena z formuláře se ukládá do obou původních cenových polí, takže starší verze počítá stejně; u ceny za osobu se do původních polí ukládá spočítaná celková částka. Seznam hostů je nové pole, starší data bez něj fungují s prázdným seznamem. Kontaktní údaje ze starších dat se při načtení přesunou do poznámky položky, nic se neztrácí.
 
 ## Soubory
 

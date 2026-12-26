@@ -49,13 +49,14 @@ function seedState() {
     categories.push({ id: categoryId, name });
     titles.forEach((title, ii) => items.push(blankItem({ id: categoryId + "-item-" + (ii + 1), categoryId, title })));
   });
-  return { version: 1, budget: null, weddingDate: "", categories, items };
+  return { version: 1, budget: null, weddingDate: "", categories, items, guests: [] };
 }
 function blankItem(partial) {
   return Object.assign({
     id: uid(), categoryId: "", title: "", estimate: 0, actual: 0, paid: 0,
     status: "k_reseni", due: "", note: "", contactName: "", contactPhone: "",
     contactEmail: "", contactWeb: "", done: false,
+    perPerson: false, pricePerPerson: 0,
   }, partial || {});
 }
 function normalize(raw) {
@@ -66,6 +67,17 @@ function normalize(raw) {
   if (!categories.length) return null;
   const ids = new Set(categories.map((c) => c.id));
   const num = (v) => Math.max(0, Number(v) || 0);
+  /* Hosté jsou nové pole. Starší data bez něj dostanou prázdný seznam. */
+  const guests = (Array.isArray(raw.guests) ? raw.guests : [])
+    .filter((g) => g && typeof g.name === "string" && g.name.trim())
+    .map((g) => ({
+      id: String(g.id || uid()),
+      name: g.name.trim(),
+      confirmed: Boolean(g.confirmed),
+      note: String(g.note || ""),
+    }));
+  const confirmedGuests = guests.filter((g) => g.confirmed).length;
+  const pricingGuestCount = confirmedGuests > 0 ? confirmedGuests : guests.length;
   const items = raw.items
     .filter((i) => i && typeof i.title === "string" && i.title.trim())
     .map((i) => {
@@ -79,11 +91,19 @@ function normalize(raw) {
       if (contactParts.length) {
         note = (note ? note + "\n" : "") + contactParts.join(" · ");
       }
+      const perPerson = Boolean(i.perPerson);
+      const pricePerPerson = perPerson ? num(i.pricePerPerson) : 0;
+      /* Celkovou cenu držíme i v původních polích estimate/actual,
+         aby ji starší verze aplikace viděla stejně. */
+      const totalPrice = perPerson ? pricePerPerson * pricingGuestCount : null;
       return blankItem({
         id: String(i.id || uid()),
         categoryId: ids.has(i.categoryId) ? i.categoryId : categories[0].id,
         title: i.title.trim(),
-        estimate: num(i.estimate), actual: num(i.actual), paid: num(i.paid),
+        estimate: totalPrice === null ? num(i.estimate) : totalPrice,
+        actual: totalPrice === null ? num(i.actual) : totalPrice,
+        paid: num(i.paid),
+        perPerson, pricePerPerson,
         status: STATUSES[i.status] ? i.status : "k_reseni",
         due: typeof i.due === "string" ? i.due : "",
         note, contactName: String(i.contactName || ""),
@@ -95,7 +115,7 @@ function normalize(raw) {
     version: 1,
     budget: raw.budget === null || raw.budget === "" || raw.budget === undefined ? null : Math.max(0, Number(raw.budget) || 0),
     weddingDate: typeof raw.weddingDate === "string" ? raw.weddingDate : "",
-    categories, items,
+    categories, items, guests,
   };
 }
 function load() {
@@ -270,7 +290,45 @@ function save() {
   localStorage.setItem(STORAGE_KEY, serialized);
   if (syncConfig && !applyingRemote && serialized !== lastKnownStateJson) scheduleSync();
 }
-function plannedOf(item) { return item.actual > 0 ? item.actual : item.estimate; }
+function guestCounts() {
+  const guests = Array.isArray(state.guests) ? state.guests : [];
+  const confirmed = guests.filter((g) => g.confirmed).length;
+  return { total: guests.length, confirmed, pricing: confirmed > 0 ? confirmed : guests.length };
+}
+function guestWord(count) {
+  if (count === 1) return "host";
+  if (count >= 2 && count <= 4) return "hosté";
+  return "hostů";
+}
+function pricingBasisText() {
+  const counts = guestCounts();
+  if (!counts.total) return "Ceny za osobu se zatím počítají z 0 hostů. Přidejte hosty do seznamu a ceny se samy přepočítají.";
+  if (counts.confirmed === 1) {
+    return "Ceny za osobu se počítají z 1 hosta, který potvrdil účast (ze " + counts.total + " pozvaných).";
+  }
+  if (counts.confirmed > 1) {
+    return "Ceny za osobu se počítají ze " + counts.confirmed + " hostů, kteří potvrdili účast (ze " + counts.total + " pozvaných).";
+  }
+  if (counts.total === 1) {
+    return "Ceny za osobu se zatím počítají z 1 hosta, protože zatím nepotvrdil účast. Až potvrdí, bude se počítat z potvrzených.";
+  }
+  return "Ceny za osobu se zatím počítají ze všech " + counts.total + " hostů"
+    + ", protože zatím nikdo nepotvrdil účast. Až někdo potvrdí, bude se počítat jen z potvrzených.";
+}
+function plannedOf(item) {
+  if (item.perPerson) return Math.max(0, Number(item.pricePerPerson) || 0) * guestCounts().pricing;
+  return item.actual > 0 ? item.actual : item.estimate;
+}
+function recalcPerPersonTotals() {
+  /* Celková cena položek za osobu musí být i v původních polích,
+     aby sdílená data správně četla i starší verze aplikace. */
+  state.items.forEach((item) => {
+    if (!item.perPerson) return;
+    const total = plannedOf(item);
+    item.estimate = total;
+    item.actual = total;
+  });
+}
 function esc(value) {
   return String(value ?? "").replace(/[&<>"']/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch]));
 }
@@ -368,8 +426,41 @@ function setActiveCategory(categoryId, scroll) {
   }
 }
 
+function renderGuests() {
+  const counts = guestCounts();
+  $("guestTotal").textContent = String(counts.total);
+  $("guestTotalLabel").textContent = counts.total === 1 ? "host celkem" : "hostů celkem";
+  $("guestConfirmed").textContent = String(counts.confirmed);
+  $("guestPricingNote").textContent = pricingBasisText();
+
+  const guests = [...(state.guests || [])].sort((a, b) =>
+    Number(b.confirmed) - Number(a.confirmed) || a.name.localeCompare(b.name, "cs"));
+  if (!guests.length) {
+    $("guestList").innerHTML = `<p class="guest-empty"><strong>Zatím tu nikdo není.</strong>
+      <span>Napište první jméno nahoře a přidejte ho tlačítkem. Seznam se uloží automaticky a Soňa ho uvidí taky.</span></p>`;
+    return;
+  }
+  $("guestList").innerHTML = guests.map((guest) => `
+    <div class="guest-row${guest.confirmed ? " confirmed" : ""}">
+      <div class="guest-main">
+        <span class="guest-name">${esc(guest.name)}</span>
+        ${guest.note ? `<span class="guest-note">${esc(guest.note)}</span>` : ""}
+      </div>
+      <button type="button" class="guest-status${guest.confirmed ? " is-confirmed" : ""}"
+        data-guest-action="toggle" data-id="${esc(guest.id)}"
+        aria-pressed="${guest.confirmed ? "true" : "false"}"
+        aria-label="${guest.confirmed ? "Zrušit potvrzení účasti hosta" : "Označit, že host potvrdil účast"}: ${esc(guest.name)}">
+        ${guest.confirmed ? "✓ Potvrdil účast" : "Pozvaný"}
+      </button>
+      <button type="button" class="icon-btn danger guest-delete" data-guest-action="delete" data-id="${esc(guest.id)}"
+        aria-label="Smazat hosta ${esc(guest.name)}">Smazat</button>
+    </div>`).join("");
+}
+
 function render() {
+  recalcPerPersonTotals();
   save();
+  renderGuests();
   const totals = categoryTotals();
   const planned = state.items.reduce((sum, i) => sum + plannedOf(i), 0);
   const paid = state.items.reduce((sum, i) => sum + i.paid, 0);
@@ -474,6 +565,11 @@ function itemHtml(item) {
   const isDone = item.done || item.status === "hotovo";
   const price = plannedOf(item);
   const details = [];
+  if (item.perPerson) {
+    const counts = guestCounts();
+    details.push(money.format(item.pricePerPerson) + " × " + counts.pricing + " " + guestWord(counts.pricing)
+      + (counts.confirmed > 0 ? " (potvrzených)" : ""));
+  }
   if (item.paid > 0 && price > item.paid) details.push("zaplaceno " + money.format(item.paid) + ", zbývá doplatit " + money.format(price - item.paid));
   else if (item.paid > 0) details.push("zaplaceno " + money.format(item.paid));
   if (item.due) details.push("termín " + new Date(item.due + "T00:00:00").toLocaleDateString("cs-CZ"));
@@ -513,6 +609,21 @@ function fillCategorySelect(selectedId) {
     .map((c) => `<option value="${esc(c.id)}" ${c.id === selectedId ? "selected" : ""}>${esc(c.name)}</option>`)
     .join("");
 }
+function updateItemPriceHint() {
+  const perPerson = $("itemPerPerson").checked;
+  const price = Math.max(0, Number($("itemPrice").value) || 0);
+  $("itemPriceLabel").textContent = perPerson ? "Cena za osobu (Kč)" : "Cena celkem (Kč)";
+  $("itemPrice").placeholder = perPerson ? "Např. 1200 za hosta" : "Kolik to bude stát";
+  if (!perPerson) {
+    $("itemPriceHint").textContent = "";
+    return;
+  }
+  const counts = guestCounts();
+  $("itemPriceHint").textContent = price > 0
+    ? money.format(price) + " × " + counts.pricing + " " + guestWord(counts.pricing)
+      + " = " + money.format(price * counts.pricing) + " celkem. " + pricingBasisText()
+    : pricingBasisText();
+}
 function openItem(item, categoryId) {
   const data = item || blankItem({ categoryId: categoryId || (state.categories[0] && state.categories[0].id) });
   $("itemDialogTitle").textContent = item ? "Upravit položku" : "Nová položka";
@@ -520,7 +631,9 @@ function openItem(item, categoryId) {
   $("itemTitle").value = data.title;
   fillCategorySelect(data.categoryId);
   $("itemStatus").value = data.status;
-  $("itemPrice").value = plannedOf(data) || "";
+  $("itemPerPerson").checked = Boolean(data.perPerson);
+  $("itemPrice").value = data.perPerson ? (data.pricePerPerson || "") : (plannedOf(data) || "");
+  updateItemPriceHint();
   $("itemPaid").value = data.paid || "";
   $("itemDue").value = data.due || "";
   $("itemNote").value = data.note;
@@ -532,7 +645,9 @@ $("itemForm").addEventListener("submit", (event) => {
   event.preventDefault();
   const id = $("itemId").value;
   const num = (field) => Math.max(0, Number($(field).value) || 0);
-  const price = num("itemPrice");
+  const enteredPrice = num("itemPrice");
+  const perPerson = $("itemPerPerson").checked;
+  const price = perPerson ? enteredPrice * guestCounts().pricing : enteredPrice;
   const data = {
     title: $("itemTitle").value.trim(),
     categoryId: $("itemCategory").value,
@@ -540,6 +655,7 @@ $("itemForm").addEventListener("submit", (event) => {
     /* Jedna cena v UI, v datech ji držíme v obou starých polích,
        aby starší verze aplikace počítala stejně. */
     estimate: price, actual: price, paid: num("itemPaid"),
+    perPerson, pricePerPerson: perPerson ? enteredPrice : 0,
     due: $("itemDue").value, note: $("itemNote").value.trim(),
     /* Kontakt je teď součástí poznámky, stará pole vyčistíme,
        aby se při dalším načtení do poznámky nevracel. */
@@ -582,6 +698,48 @@ $("categoryForm").addEventListener("submit", (event) => {
   }
   closeDialog($("categoryDialog"));
   render();
+});
+
+$("itemPerPerson").addEventListener("change", updateItemPriceHint);
+$("itemPrice").addEventListener("input", updateItemPriceHint);
+
+$("guestForm").addEventListener("submit", (event) => {
+  event.preventDefault();
+  const names = $("guestName").value.split(/[,;\n]/).map((name) => name.trim()).filter(Boolean);
+  if (!names.length) {
+    $("guestName").focus();
+    return;
+  }
+  const existing = new Set((state.guests || []).map((g) => g.name.toLowerCase()));
+  let added = 0;
+  names.forEach((name) => {
+    if (existing.has(name.toLowerCase())) return;
+    state.guests.push({ id: uid(), name, confirmed: false, note: "" });
+    existing.add(name.toLowerCase());
+    added += 1;
+  });
+  $("guestName").value = "";
+  render();
+  toast(added === 1 ? "Host přidán." : added > 1 ? "Přidáno hostů: " + added + "." : "Tenhle host už v seznamu je.");
+  $("guestName").focus();
+});
+$("guestList").addEventListener("click", (event) => {
+  const btn = event.target.closest("[data-guest-action]");
+  if (!btn) return;
+  const guest = (state.guests || []).find((g) => g.id === btn.dataset.id);
+  if (!guest) return;
+  if (btn.dataset.guestAction === "toggle") {
+    guest.confirmed = !guest.confirmed;
+    render();
+    toast(guest.confirmed
+      ? guest.name + " má potvrzenou účast. Ceny za osobu jsou přepočítané."
+      : guest.name + " je zase jen pozvaný. Ceny za osobu jsou přepočítané.");
+  }
+  if (btn.dataset.guestAction === "delete") {
+    state.guests = state.guests.filter((g) => g.id !== guest.id);
+    render();
+    toast("Host " + guest.name + " smazán. Ceny za osobu jsou přepočítané.");
+  }
 });
 
 $("settingsBtn").addEventListener("click", () => {
@@ -673,8 +831,8 @@ $("importFile").addEventListener("change", async (event) => {
     const parsed = normalize(JSON.parse(await file.text()));
     if (!parsed) throw new Error("invalid");
     pendingImport = parsed;
-    $("importSummary").textContent = "Soubor obsahuje " + parsed.categories.length + " kategorií a "
-      + parsed.items.length + " položek"
+    $("importSummary").textContent = "Soubor obsahuje " + parsed.categories.length + " kategorií, "
+      + parsed.items.length + " položek a " + (parsed.guests || []).length + " hostů"
       + (parsed.budget === null ? ", rozpočet není nastavený." : ", rozpočet " + money.format(parsed.budget) + ".");
     openDialog("importDialog");
   } catch (e) {
@@ -708,6 +866,13 @@ $("importForm").addEventListener("submit", (event) => {
         state.items.push(blankItem(Object.assign({}, item, { id: uid(), categoryId })));
         existingTitles.add(key);
         added += 1;
+      }
+    });
+    const existingGuests = new Set((state.guests || []).map((g) => g.name.toLowerCase()));
+    (pendingImport.guests || []).forEach((guest) => {
+      if (!existingGuests.has(guest.name.toLowerCase())) {
+        state.guests.push({ id: uid(), name: guest.name, confirmed: guest.confirmed, note: guest.note || "" });
+        existingGuests.add(guest.name.toLowerCase());
       }
     });
     if (state.budget === null && pendingImport.budget !== null) state.budget = pendingImport.budget;
