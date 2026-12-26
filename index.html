@@ -5,10 +5,11 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Organizér svatby</title>
 <meta name="description" content="Přehledný organizér svatby: checklist, rozpočet, graf výdajů a seznam hostů. Data se sdílejí automaticky, takže Matěj i Soňa vidí totéž.">
-<link rel="stylesheet" href="style.css?v=6">
+<link rel="stylesheet" href="style.css?v=7">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ccircle cx='38' cy='58' r='26' fill='none' stroke='%23b08d57' stroke-width='7'/%3E%3Ccircle cx='62' cy='58' r='26' fill='none' stroke='%237d8c6f' stroke-width='7'/%3E%3C/svg%3E">
 </head>
 <body>
+<a class="skip-link" href="#obsah">Přeskočit na obsah</a>
 <header class="hero">
   <div class="wrap">
     <p class="eyebrow">Checklist · rozpočet · hosté · klid</p>
@@ -22,7 +23,7 @@
   </div>
 </header>
 
-<main class="wrap">
+<main class="wrap" id="obsah" tabindex="-1">
   <section class="panel summary" aria-labelledby="summaryTitle">
     <div class="panel-head">
       <div>
@@ -54,7 +55,7 @@
           <div class="card"><span>Zbývá doplatit</span><strong id="sumToPay">0 Kč</strong></div>
           <div class="card"><span>Checklist hotovo</span><strong id="sumChecklist">0 z 0</strong></div>
         </div>
-        <div class="progress" role="progressbar" aria-label="Kolik rozpočtu je už rozděleno" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="progressBar">
+        <div class="progress" role="progressbar" aria-label="Kolik rozpočtu je už rozděleno" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" aria-valuetext="Rozpočet zatím není nastavený" id="progressBar">
           <div class="progress-fill" id="progressFill"></div>
         </div>
         <p class="progress-text"><span id="progressText">Rozpočet zatím není nastavený.</span></p>
@@ -65,7 +66,7 @@
       <strong>Graf je zatím prázdný.</strong>
       <span>Až u některé položky vyplníte cenu, objeví se tady, kam peníze z rozpočtu jdou. Začněte třeba místem, cateringem a fotografem.</span>
     </div>
-    <div id="legend" class="legend" aria-label="Výdaje podle kategorií"></div>
+    <div id="legend" class="legend" role="group" aria-label="Výdaje podle kategorií"></div>
   </section>
 
   <section class="panel guests" aria-labelledby="guestsTitle">
@@ -95,7 +96,7 @@
           <button type="submit" class="btn btn-primary">+ Přidat hosta</button>
         </form>
         <p class="hint guest-hint">Tip: můžete napsat i víc jmen najednou, oddělte je čárkou.</p>
-        <div id="guestList" class="guest-list" aria-live="polite"></div>
+        <div id="guestList" class="guest-list"></div>
       </div>
     </div>
   </section>
@@ -146,8 +147,8 @@
     </details>
   </section>
 
-  <div id="categories" aria-live="polite"></div>
-  <p class="empty" id="emptyState" hidden>Nic tu není. Zkuste jiný filtr, nebo přidejte novou položku.</p>
+  <div id="categories"></div>
+  <p class="empty" id="emptyState" role="status" hidden>Nic tu není. Zkuste jiný filtr, nebo přidejte novou položku.</p>
 
   <section class="panel sync" aria-labelledby="syncTitle">
     <h2 id="syncTitle">Sdílená data</h2>
@@ -256,6 +257,6 @@
 </dialog>
 
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
-<script src="app.js?v=6"></script>
+<script src="app.js?v=7"></script>
 </body>
 </html>

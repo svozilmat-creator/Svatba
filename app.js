@@ -448,7 +448,7 @@ function renderChart(totals, planned) {
     const sub = t.paid > 0
       ? "zaplaceno " + money.format(t.paid) + " · zbývá doplatit " + money.format(Math.max(0, t.planned - t.paid))
       : "zatím nic zaplaceno";
-    return `<button type="button" class="legend-item${activeCategoryId && activeCategoryId !== t.category.id ? " dim" : ""}${activeCategoryId === t.category.id ? " active" : ""}" data-chart-category="${esc(t.category.id)}" aria-label="Ukázat kategorii ${esc(t.category.name)} v checklistu">
+    return `<button type="button" class="legend-item${activeCategoryId && activeCategoryId !== t.category.id ? " dim" : ""}${activeCategoryId === t.category.id ? " active" : ""}" data-chart-category="${esc(t.category.id)}" aria-label="Ukázat kategorii ${esc(t.category.name)} v checklistu: ${esc(money.format(t.planned))}, ${pct} %, hotovo ${t.done} z ${t.total}">
       <span class="legend-top">
         <span class="legend-dot" style="background:${categoryColor(t.category.id)}"></span>
         <span class="legend-name">${esc(t.category.name)}</span>
@@ -476,7 +476,7 @@ function setActiveCategory(categoryId, scroll) {
   if (scroll && categoryId) {
     const el = document.querySelector(`[data-category="${CSS.escape(categoryId)}"]`);
     if (el) {
-      el.scrollIntoView({ behavior: "smooth", block: "start" });
+      el.scrollIntoView({ behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "start" });
       el.classList.remove("flash");
       void el.offsetWidth;
       el.classList.add("flash");
@@ -515,7 +515,25 @@ function renderGuests() {
     </div>`).join("");
 }
 
+function focusDescriptor(el) {
+  if (!el || el === document.body) return null;
+  const parts = [];
+  if (el.id) parts.push("#" + CSS.escape(el.id));
+  else {
+    if (el.dataset && el.dataset.action) parts.push('[data-action="' + CSS.escape(el.dataset.action) + '"]');
+    if (el.dataset && el.dataset.guestAction) parts.push('[data-guest-action="' + CSS.escape(el.dataset.guestAction) + '"]');
+    if (el.dataset && el.dataset.chartCategory && el.tagName === "BUTTON") parts.push('button[data-chart-category="' + CSS.escape(el.dataset.chartCategory) + '"]');
+    if (el.dataset && el.dataset.id) parts.push('[data-id="' + CSS.escape(el.dataset.id) + '"]');
+    if (el.dataset && el.dataset.option) parts.push('[data-option="' + CSS.escape(el.dataset.option) + '"]');
+    if (el.name) {
+      const form = el.closest("form[data-option-form]");
+      if (form) parts.push('form[data-option-form="' + CSS.escape(form.dataset.optionForm) + '"] [name="' + CSS.escape(el.name) + '"]');
+    }
+  }
+  return parts.length ? parts.join("") : null;
+}
 function render() {
+  const focusSel = focusDescriptor(document.activeElement);
   recalcPerPersonTotals();
   save();
   renderGuests();
@@ -537,6 +555,7 @@ function render() {
     fill.style.width = "0%";
     fill.classList.remove("over");
     $("progressBar").setAttribute("aria-valuenow", "0");
+    $("progressBar").setAttribute("aria-valuetext", "Rozpočet zatím není nastavený");
     $("progressText").textContent = "Rozpočet zatím není nastavený. Nastavte ho tlačítkem vpravo nahoře a hned uvidíte, kolik zbývá.";
     $("summarySentence").textContent = planned > 0
       ? "Zatím máte rozděleno " + money.format(planned) + ". Nastavte celkový rozpočet a uvidíte, kolik ještě zbývá."
@@ -549,6 +568,7 @@ function render() {
     fill.style.width = pct + "%";
     fill.classList.toggle("over", remaining < 0);
     $("progressBar").setAttribute("aria-valuenow", String(pct));
+    $("progressBar").setAttribute("aria-valuetext", pct + " % rozpočtu je rozděleno");
     $("progressText").textContent = remaining < 0
       ? "Pozor, rozpočet je přečerpaný o " + money.format(-remaining) + ". Někde bude potřeba ubrat."
       : "Rozděleno je " + pct + " % rozpočtu, volných zbývá " + money.format(remaining) + ".";
@@ -608,7 +628,7 @@ function render() {
           </div>
         </div>
         <div class="category-actions">
-          <button type="button" class="btn btn-small" data-action="add-item" data-id="${esc(category.id)}">+ Položka</button>
+          <button type="button" class="btn btn-small" data-action="add-item" data-id="${esc(category.id)}" aria-label="Přidat položku do kategorie ${esc(category.name)}">+ Položka</button>
           <details class="cat-more">
             <summary aria-label="Další možnosti kategorie ${esc(category.name)}">⋯</summary>
             <div class="cat-more-menu">
@@ -623,6 +643,11 @@ function render() {
   }).join("");
   $("categories").innerHTML = html;
   $("emptyState").hidden = visibleTotal > 0;
+  if (focusSel && (!document.activeElement || document.activeElement === document.body
+      || !document.contains(document.activeElement))) {
+    const again = document.querySelector(focusSel);
+    if (again) again.focus({ preventScroll: true });
+  }
 }
 
 const expandedItems = new Set();
@@ -657,14 +682,14 @@ function optionsPanelHtml(item) {
       <div class="option-actions">
         ${isChosen
           ? `<span class="chosen-badge">Tuhle bereme</span>
-             <button type="button" class="icon-btn" data-action="unchoose-option" data-id="${esc(item.id)}">Zrušit výběr</button>`
-          : `<button type="button" class="btn btn-small btn-primary" data-action="choose-option" data-id="${esc(item.id)}" data-option="${esc(option.id)}">Tuhle bereme</button>`}
-        <button type="button" class="icon-btn" data-action="edit-option" data-id="${esc(item.id)}" data-option="${esc(option.id)}">Upravit</button>
-        <button type="button" class="icon-btn danger" data-action="delete-option" data-id="${esc(item.id)}" data-option="${esc(option.id)}">Smazat</button>
+             <button type="button" class="icon-btn" data-action="unchoose-option" data-id="${esc(item.id)}" aria-label="Zrušit výběr varianty ${esc(option.name)}">Zrušit výběr</button>`
+          : `<button type="button" class="btn btn-small btn-primary" data-action="choose-option" data-id="${esc(item.id)}" data-option="${esc(option.id)}" aria-label="Vybrat variantu ${esc(option.name)}">Tuhle bereme</button>`}
+        <button type="button" class="icon-btn" data-action="edit-option" data-id="${esc(item.id)}" data-option="${esc(option.id)}" aria-label="Upravit variantu ${esc(option.name)}">Upravit</button>
+        <button type="button" class="icon-btn danger" data-action="delete-option" data-id="${esc(item.id)}" data-option="${esc(option.id)}" aria-label="Smazat variantu ${esc(option.name)}">Smazat</button>
       </div>
     </li>`;
   }).join("");
-  return `<div class="options-panel">
+  return `<div class="options-panel" id="options-${esc(item.id)}">
     <p class="options-intro">${options.length
       ? (chosen
         ? "Vybraná varianta se počítá do rozpočtu. Ostatní tu zůstávají pro srovnání."
@@ -727,8 +752,8 @@ function itemHtml(item) {
       </div>
       ${price > 0 ? `<div class="item-price">${money.format(price)}${item.paid > 0 && price > item.paid ? `<small>zbývá ${money.format(price - item.paid)}</small>` : ""}</div>` : ""}
       <div class="item-actions">
-        <button type="button" class="icon-btn options-toggle" data-action="toggle-options" data-id="${esc(item.id)}" aria-expanded="${expanded ? "true" : "false"}">${options.length ? "Varianty (" + options.length + ")" : "+ Varianty"} ${expanded ? "▴" : "▾"}</button>
-        <button type="button" class="icon-btn" data-action="edit-item" data-id="${esc(item.id)}">Upravit</button>
+        <button type="button" class="icon-btn options-toggle" data-action="toggle-options" data-id="${esc(item.id)}" aria-expanded="${expanded ? "true" : "false"}" aria-controls="options-${esc(item.id)}" aria-label="${expanded ? "Skrýt" : "Zobrazit"} varianty položky ${esc(item.title)}">${options.length ? "Varianty (" + options.length + ")" : "+ Varianty"} ${expanded ? "▴" : "▾"}</button>
+        <button type="button" class="icon-btn" data-action="edit-item" data-id="${esc(item.id)}" aria-label="Upravit položku ${esc(item.title)}">Upravit</button>
       </div>
     </div>
     ${expanded ? optionsPanelHtml(item) : ""}
@@ -739,6 +764,8 @@ function openDialog(id) {
   const dialog = $(id);
   if (typeof dialog.showModal === "function") dialog.showModal();
   else dialog.setAttribute("open", "");
+  const first = dialog.querySelector("input:not([type=hidden]):not([disabled]),select,textarea");
+  if (first) first.focus();
 }
 function closeDialog(dialog) {
   if (typeof dialog.close === "function") dialog.close();
