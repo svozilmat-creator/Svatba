@@ -80,26 +80,20 @@
       <h2 id="syncTitle">Sdílená data se Soňou</h2>
       <span class="sync-status" id="syncStatus" role="status" aria-live="polite">Jen v tomto zařízení</span>
     </div>
-    <p>Abyste se Soňou viděli stejný checklist, rozpočet i kontakty, připojte si vlastní bezplatné úložiště <strong>JSONBin.io</strong>. Aplikace pak každou změnu uloží tam a druhé zařízení si ji při otevření načte. Klíč není součástí kódu ani repozitáře, ukládá se jen do prohlížeče vašeho zařízení.</p>
-    <ol class="sync-steps">
-      <li>Zaregistrujte se zdarma na <a href="https://jsonbin.io" target="_blank" rel="noopener noreferrer">jsonbin.io</a>.</li>
-      <li>V JSONBin otevřete <strong>API Keys</strong> a zkopírujte svůj <strong>Master Key</strong>.</li>
-      <li>Klíč vložte sem a klikněte na <strong>Vytvořit sdílené úložiště</strong>. Aktuální data z tohoto zařízení se do něj nahrají.</li>
-      <li>Klikněte na <strong>Zkopírovat sdílený odkaz</strong> a pošlete ho Soně. Když ho otevře, připojí se ke stejným datům.</li>
-    </ol>
-    <p class="sync-warning"><strong>Sdílený odkaz je jako klíč.</strong> Kdo ho má, může data číst i měnit. Pošlejte ho jen Soně, ne veřejně a ne do skupinových chatů.</p>
-    <div class="grid2 sync-fields">
+    <p>Sdílení je nastavené automaticky, stejně jako u piva. Kdo otevře odkaz na tuhle aplikaci, vidí stejný checklist, rozpočet i kontakty a každá změna se uloží do společného úložiště JSONBin. Nic se nikam nezadává.</p>
+    <p class="sync-warning"><strong>Odkaz na aplikaci je jako klíč.</strong> Kdo ho má, může data číst i měnit. Pošlete ho jen Soně, ne veřejně a ne do skupinových chatů.</p>
+    <div class="grid2 sync-fields" hidden>
       <label>Master Key z JSONBin
-        <input id="syncApiKey" type="password" autocomplete="off" spellcheck="false" placeholder="Vložte Master Key">
+        <input id="syncApiKey" type="password" autocomplete="off" spellcheck="false">
       </label>
-      <label>ID existujícího úložiště (bin ID)
-        <input id="syncBinId" type="text" autocomplete="off" spellcheck="false" placeholder="Jen pro připojení existujícího">
+      <label>ID úložiště (bin ID)
+        <input id="syncBinId" type="text" autocomplete="off" spellcheck="false">
       </label>
     </div>
     <div class="tools-row tools-actions">
-      <button type="button" class="btn btn-primary" id="syncCreateBtn">Vytvořit sdílené úložiště</button>
-      <button type="button" class="btn" id="syncConnectBtn">Připojit existující</button>
-      <button type="button" class="btn" id="syncCopyLinkBtn" hidden>Zkopírovat sdílený odkaz</button>
+      <button type="button" class="btn btn-primary" id="syncCreateBtn" hidden>Vytvořit sdílené úložiště</button>
+      <button type="button" class="btn" id="syncConnectBtn" hidden>Připojit existující</button>
+      <button type="button" class="btn" id="syncCopyLinkBtn" hidden>Zkopírovat odkaz pro Soňu</button>
       <button type="button" class="btn" id="syncRefreshBtn" hidden>Načíst čerstvá data</button>
       <button type="button" class="btn btn-danger-ghost" id="syncDisconnectBtn" hidden>Odpojit</button>
     </div>

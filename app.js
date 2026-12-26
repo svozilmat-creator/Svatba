@@ -90,12 +90,17 @@ let state = load();
 let pendingImport = null;
 
 /* --- Sdílená data přes JSONBin.io ---
-   Klíč ani ID úložiště nejsou v kódu. Konfigurace se ukládá jen do
-   localStorage tohoto zařízení, případně přijde ve sdíleném odkazu
-   v URL hashi, který se po přečtení hned odstraní z adresního řádku. */
+   Stejně jako u projektu pivo-dluh: konfigurace je natvrdo v kódu,
+   takže každý, kdo otevře odkaz, je automaticky ve stejných datech
+   a nemusí nic zadávat. Pevná konfigurace má přednost před čímkoliv
+   uloženým v zařízení, aby se nikdo omylem nepřipojil k jinému úložišti. */
 const SYNC_STORAGE_KEY = "svatba-organizer-sync-v1";
 const JSONBIN_API = "https://api.jsonbin.io/v3/b";
-let syncConfig = loadSyncConfig();
+const FIXED_SYNC_CONFIG = {
+  apiKey: "$2a$10$XY4yIk0q5CokbrKCEAVnrucirwa8Kp87eaa/DI.1uh4fgGiO2iQEu",
+  binId: "6b2feff920bef432c7469bd3",
+};
+let syncConfig = { ...FIXED_SYNC_CONFIG };
 let syncTimer = null;
 let syncBusy = false;
 let applyingRemote = false;
@@ -186,7 +191,7 @@ function renderSync() {
   const connected = Boolean(syncConfig);
   $("syncCopyLinkBtn").hidden = !connected;
   $("syncRefreshBtn").hidden = !connected;
-  $("syncDisconnectBtn").hidden = !connected;
+  $("syncDisconnectBtn").hidden = true;
   if (connected) {
     $("syncApiKey").value = syncConfig.apiKey;
     $("syncBinId").value = syncConfig.binId;
@@ -728,12 +733,12 @@ $("syncConnectBtn").addEventListener("click", async () => {
 });
 $("syncCopyLinkBtn").addEventListener("click", async () => {
   if (!syncConfig) return;
-  const url = location.origin + location.pathname + "#sync=" + encodeSyncHash(syncConfig);
+  const url = location.origin + location.pathname;
   try {
     await navigator.clipboard.writeText(url);
-    toast("Sdílený odkaz zkopírován. Pošlete ho jen Soně, je to jako klíč.");
+    toast("Odkaz zkopírován. Pošlete ho jen Soně, je to jako klíč.");
   } catch (e) {
-    prompt("Zkopírujte sdílený odkaz a pošlete ho jen Soně:", url);
+    prompt("Zkopírujte odkaz a pošlete ho jen Soně:", url);
   }
 });
 $("syncRefreshBtn").addEventListener("click", async () => {
@@ -762,25 +767,17 @@ window.addEventListener("online", () => {
   else if (syncConfig) setSyncStatus("ok", "Připojeno ke sdílenému úložišti");
 });
 
-/* Start: sdílený odkaz má přednost, hash se hned odstraní z adresy. */
-const hashConfig = readSyncHash();
-let cameFromShareLink = false;
-if (hashConfig) {
-  syncConfig = hashConfig;
-  storeSyncConfig();
-  cameFromShareLink = true;
-}
+/* Start: pevná konfigurace jako u piva. Každý, kdo otevře odkaz,
+   je automaticky ve stejných sdílených datech, nic se nezadává.
+   Starší konfigurace uložená v zařízení se přepíše pevnou. */
+readSyncHash();
+syncConfig = { ...FIXED_SYNC_CONFIG };
+storeSyncConfig();
 render();
 renderSync();
-if (syncConfig) {
-  setSyncStatus("busy", "Načítám čerstvá data…");
-  pullFromBin({
-    confirmOverwrite: cameFromShareLink,
-    allowUploadLocal: false,
-    disconnectOnCancel: cameFromShareLink,
-  }).then((ok) => {
-    if (ok && cameFromShareLink) toast("Připojeno ke sdíleným datům. Vítejte v organizéru.");
-  });
-} else {
-  setSyncStatus("", "Jen v tomto zařízení");
-}
+setSyncStatus("busy", "Načítám čerstvá data…");
+pullFromBin({
+  confirmOverwrite: false,
+  allowUploadLocal: false,
+  disconnectOnCancel: false,
+});
