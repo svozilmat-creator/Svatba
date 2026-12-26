@@ -1,0 +1,224 @@
+<!DOCTYPE html>
+<html lang="cs">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Organizér svatby</title>
+<meta name="description" content="Checklist, rozpočet a kontakty pro organizaci svatby. Data můžete sdílet se Soňou přes vlastní úložiště JSONBin.">
+<link rel="stylesheet" href="style.css">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ccircle cx='38' cy='58' r='26' fill='none' stroke='%23b08d57' stroke-width='7'/%3E%3Ccircle cx='62' cy='58' r='26' fill='none' stroke='%237d8c6f' stroke-width='7'/%3E%3C/svg%3E">
+</head>
+<body>
+<header class="hero">
+  <div class="wrap">
+    <p class="eyebrow">Checklist · rozpočet · kontakty</p>
+    <h1>Organizér svatby</h1>
+    <p class="lead">Všechno k svatbě na jednom místě: co je potřeba zařídit, kolik to bude stát a na koho se obrátit.</p>
+    <p class="countdown" id="countdown" aria-live="polite"></p>
+  </div>
+</header>
+
+<main class="wrap">
+  <section class="panel summary" aria-labelledby="summaryTitle">
+    <div class="panel-head">
+      <h2 id="summaryTitle">Rozpočet</h2>
+      <button type="button" class="btn btn-ghost" id="settingsBtn">Nastavit rozpočet a datum</button>
+    </div>
+    <div class="cards">
+      <div class="card"><span>Celkový rozpočet</span><strong id="sumBudget">—</strong></div>
+      <div class="card"><span>Naplánováno</span><strong id="sumPlanned">0 Kč</strong></div>
+      <div class="card"><span>Už zaplaceno</span><strong id="sumPaid">0 Kč</strong></div>
+      <div class="card card-accent"><span>Zbývá z rozpočtu</span><strong id="sumRemaining">—</strong></div>
+      <div class="card"><span>Zbývá doplatit</span><strong id="sumToPay">0 Kč</strong></div>
+    </div>
+    <div class="progress" role="progressbar" aria-label="Čerpání rozpočtu" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="progressBar">
+      <div class="progress-fill" id="progressFill"></div>
+    </div>
+    <p class="progress-text"><span id="progressText">Rozpočet zatím není nastavený.</span><span id="checklistText"></span></p>
+    <p class="hint">Zbývá z rozpočtu = celkový rozpočet − naplánované položky. U položky se počítá skutečná cena, a když není vyplněná, odhad.</p>
+  </section>
+
+  <section class="panel tools" aria-label="Nástroje">
+    <div class="tools-row">
+      <label class="search">
+        <span class="sr-only">Hledat</span>
+        <input type="search" id="searchInput" placeholder="Hledat položku, kontakt, poznámku…">
+      </label>
+      <label>
+        <span class="sr-only">Filtr podle stavu</span>
+        <select id="statusFilter">
+          <option value="">Všechny stavy</option>
+          <option value="k_reseni">K řešení</option>
+          <option value="domluveno">Domluveno</option>
+          <option value="zaplaceno">Zaplaceno</option>
+          <option value="hotovo">Hotovo</option>
+        </select>
+      </label>
+      <label>
+        <span class="sr-only">Filtr hotovo / nehotovo</span>
+        <select id="doneFilter">
+          <option value="">Hotovo i nehotovo</option>
+          <option value="open">Jen nehotovo</option>
+          <option value="done">Jen hotovo</option>
+        </select>
+      </label>
+    </div>
+    <div class="tools-row tools-actions">
+      <button type="button" class="btn btn-primary" id="addItemBtn">+ Přidat položku</button>
+      <button type="button" class="btn" id="addCategoryBtn">+ Přidat kategorii</button>
+      <button type="button" class="btn" id="exportBtn">Exportovat data</button>
+      <button type="button" class="btn" id="importBtn">Importovat data</button>
+      <input type="file" id="importFile" accept="application/json,.json" hidden>
+      <button type="button" class="btn" id="copyLinkBtn">Zkopírovat odkaz</button>
+      <button type="button" class="btn btn-danger-ghost" id="resetBtn">Resetovat</button>
+    </div>
+    <p class="hint"><strong>Jak funguje ukládání:</strong> bez připojení sdíleného úložiště níže se data ukládají jen do prohlížeče tohoto zařízení. Export a import slouží jako záloha a k ručnímu přenosu dat.</p>
+  </section>
+
+  <section class="panel sync" aria-labelledby="syncTitle">
+    <div class="panel-head">
+      <h2 id="syncTitle">Sdílená data se Soňou</h2>
+      <span class="sync-status" id="syncStatus" role="status" aria-live="polite">Jen v tomto zařízení</span>
+    </div>
+    <p>Abyste se Soňou viděli stejný checklist, rozpočet i kontakty, připojte si vlastní bezplatné úložiště <strong>JSONBin.io</strong>. Aplikace pak každou změnu uloží tam a druhé zařízení si ji při otevření načte. Klíč není součástí kódu ani repozitáře, ukládá se jen do prohlížeče vašeho zařízení.</p>
+    <ol class="sync-steps">
+      <li>Zaregistrujte se zdarma na <a href="https://jsonbin.io" target="_blank" rel="noopener noreferrer">jsonbin.io</a>.</li>
+      <li>V JSONBin otevřete <strong>API Keys</strong> a zkopírujte svůj <strong>Master Key</strong>.</li>
+      <li>Klíč vložte sem a klikněte na <strong>Vytvořit sdílené úložiště</strong>. Aktuální data z tohoto zařízení se do něj nahrají.</li>
+      <li>Klikněte na <strong>Zkopírovat sdílený odkaz</strong> a pošlete ho Soně. Když ho otevře, připojí se ke stejným datům.</li>
+    </ol>
+    <p class="sync-warning"><strong>Sdílený odkaz je jako klíč.</strong> Kdo ho má, může data číst i měnit. Pošlejte ho jen Soně, ne veřejně a ne do skupinových chatů.</p>
+    <div class="grid2 sync-fields">
+      <label>Master Key z JSONBin
+        <input id="syncApiKey" type="password" autocomplete="off" spellcheck="false" placeholder="Vložte Master Key">
+      </label>
+      <label>ID existujícího úložiště (bin ID)
+        <input id="syncBinId" type="text" autocomplete="off" spellcheck="false" placeholder="Jen pro připojení existujícího">
+      </label>
+    </div>
+    <div class="tools-row tools-actions">
+      <button type="button" class="btn btn-primary" id="syncCreateBtn">Vytvořit sdílené úložiště</button>
+      <button type="button" class="btn" id="syncConnectBtn">Připojit existující</button>
+      <button type="button" class="btn" id="syncCopyLinkBtn" hidden>Zkopírovat sdílený odkaz</button>
+      <button type="button" class="btn" id="syncRefreshBtn" hidden>Načíst čerstvá data</button>
+      <button type="button" class="btn btn-danger-ghost" id="syncDisconnectBtn" hidden>Odpojit</button>
+    </div>
+    <p class="hint" id="syncInfo">Zatím nejste připojeni, data jsou jen v tomto zařízení. Když budete upravovat oba najednou, platí poslední uložená verze, proto si před větší úpravou načtěte čerstvá data.</p>
+  </section>
+
+  <div id="categories" aria-live="polite"></div>
+  <p class="empty" id="emptyState" hidden>Nic tu není. Zkuste jiný filtr, nebo přidejte novou položku.</p>
+
+  <footer class="footer">
+    <p>Organizér svatby · data v prohlížeči, případně ve vašem JSONBin úložišti · zálohujte si je exportem</p>
+  </footer>
+</main>
+
+<dialog id="itemDialog" aria-labelledby="itemDialogTitle">
+  <form method="dialog" id="itemForm">
+    <h2 id="itemDialogTitle">Nová položka</h2>
+    <input type="hidden" id="itemId">
+    <label>Název *
+      <input id="itemTitle" required placeholder="Např. Catering pro 80 hostů">
+    </label>
+    <div class="grid2">
+      <label>Kategorie
+        <select id="itemCategory"></select>
+      </label>
+      <label>Stav
+        <select id="itemStatus">
+          <option value="k_reseni">K řešení</option>
+          <option value="domluveno">Domluveno</option>
+          <option value="zaplaceno">Zaplaceno</option>
+          <option value="hotovo">Hotovo</option>
+        </select>
+      </label>
+      <label>Odhadovaná cena (Kč)
+        <input id="itemEstimate" type="number" min="0" step="1" inputmode="numeric" placeholder="0">
+      </label>
+      <label>Skutečná cena (Kč)
+        <input id="itemActual" type="number" min="0" step="1" inputmode="numeric" placeholder="0">
+      </label>
+      <label>Už zaplaceno (Kč)
+        <input id="itemPaid" type="number" min="0" step="1" inputmode="numeric" placeholder="0">
+      </label>
+      <label>Termín
+        <input id="itemDue" type="date">
+      </label>
+    </div>
+    <fieldset>
+      <legend>Kontakt</legend>
+      <div class="grid2">
+        <label>Jméno / firma
+          <input id="contactName" placeholder="Např. Svatební catering Novák">
+        </label>
+        <label>Telefon
+          <input id="contactPhone" type="tel" placeholder="+420 …">
+        </label>
+        <label>E-mail
+          <input id="contactEmail" type="email" placeholder="jmeno@firma.cz">
+        </label>
+        <label>Web
+          <input id="contactWeb" type="url" placeholder="https://…">
+        </label>
+      </div>
+    </fieldset>
+    <label>Poznámka
+      <textarea id="itemNote" rows="3" placeholder="Co je domluvené, na co nezapomenout…"></textarea>
+    </label>
+    <label class="checkline"><input type="checkbox" id="itemDone"> Hotovo (odškrtnout v checklistu)</label>
+    <div class="dialog-actions">
+      <button type="button" class="btn" data-close>Zrušit</button>
+      <button type="submit" class="btn btn-primary">Uložit položku</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="categoryDialog" aria-labelledby="categoryDialogTitle">
+  <form method="dialog" id="categoryForm">
+    <h2 id="categoryDialogTitle">Nová kategorie</h2>
+    <input type="hidden" id="categoryId">
+    <label>Název kategorie *
+      <input id="categoryName" required placeholder="Např. Prstýnky a šperky">
+    </label>
+    <div class="dialog-actions">
+      <button type="button" class="btn" data-close>Zrušit</button>
+      <button type="submit" class="btn btn-primary">Uložit kategorii</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="settingsDialog" aria-labelledby="settingsTitle">
+  <form method="dialog" id="settingsForm">
+    <h2 id="settingsTitle">Rozpočet a datum svatby</h2>
+    <label>Celkový rozpočet (Kč)
+      <input id="budgetInput" type="number" min="0" step="1" inputmode="numeric" placeholder="Např. 300000">
+    </label>
+    <label>Datum svatby
+      <input id="dateInput" type="date">
+    </label>
+    <p class="hint">Obě pole jsou volitelná. Prázdný rozpočet znamená „zatím nenastaveno“.</p>
+    <div class="dialog-actions">
+      <button type="button" class="btn" data-close>Zrušit</button>
+      <button type="submit" class="btn btn-primary">Uložit</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="importDialog" aria-labelledby="importTitle">
+  <form method="dialog" id="importForm">
+    <h2 id="importTitle">Importovat data</h2>
+    <p id="importSummary"></p>
+    <label class="checkline"><input type="radio" name="importMode" value="overwrite" checked> Přepsat současná data importovanými</label>
+    <label class="checkline"><input type="radio" name="importMode" value="merge"> Sloučit – přidat nové kategorie a položky, současné nechat</label>
+    <div class="dialog-actions">
+      <button type="button" class="btn" data-close>Zrušit</button>
+      <button type="submit" class="btn btn-primary">Importovat</button>
+    </div>
+  </form>
+</dialog>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+<script src="app.js"></script>
+</body>
+</html>
