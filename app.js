@@ -448,7 +448,7 @@ function renderChart(totals, planned) {
     const sub = t.paid > 0
       ? "zaplaceno " + money.format(t.paid) + " · zbývá doplatit " + money.format(Math.max(0, t.planned - t.paid))
       : "zatím nic zaplaceno";
-    return `<button type="button" class="legend-item${activeCategoryId && activeCategoryId !== t.category.id ? " dim" : ""}${activeCategoryId === t.category.id ? " active" : ""}" data-chart-category="${esc(t.category.id)}" aria-label="Ukázat kategorii ${esc(t.category.name)} v checklistu: ${esc(money.format(t.planned))}, ${pct} %, hotovo ${t.done} z ${t.total}">
+    return `<button type="button" class="legend-item${activeCategoryId && activeCategoryId !== t.category.id ? " dim" : ""}${activeCategoryId === t.category.id ? " active" : ""}" data-chart-category="${esc(t.category.id)}" aria-pressed="${activeCategoryId === t.category.id ? "true" : "false"}" aria-label="Ukázat kategorii ${esc(t.category.name)} v checklistu: ${esc(money.format(t.planned))}, ${pct} %, hotovo ${t.done} z ${t.total}">
       <span class="legend-top">
         <span class="legend-dot" style="background:${categoryColor(t.category.id)}"></span>
         <span class="legend-name">${esc(t.category.name)}</span>
@@ -480,6 +480,7 @@ function setActiveCategory(categoryId, scroll) {
       el.classList.remove("flash");
       void el.offsetWidth;
       el.classList.add("flash");
+      el.focus({ preventScroll: true });
     }
   }
 }
@@ -618,7 +619,7 @@ function render() {
     const catPaid = all.reduce((sum, i) => sum + i.paid, 0);
     const catDone = all.filter((i) => i.done || i.status === "hotovo").length;
     const itemsHtml = visible.map((item) => itemHtml(item)).join("");
-    return `<section class="category" data-category="${esc(category.id)}">
+    return `<section class="category" data-category="${esc(category.id)}" tabindex="-1">
       <div class="category-head">
         <div class="category-title">
           <span class="category-dot" style="background:${categoryColor(category.id)}"></span>
@@ -645,7 +646,8 @@ function render() {
   $("emptyState").hidden = visibleTotal > 0;
   if (focusSel && (!document.activeElement || document.activeElement === document.body
       || !document.contains(document.activeElement))) {
-    const again = document.querySelector(focusSel);
+    const again = document.querySelector(focusSel)
+      || document.querySelector(focusSel.replace(/\[data-id="[^"]*"\]/, "").replace(/\[data-option="[^"]*"\]/, ""));
     if (again) again.focus({ preventScroll: true });
   }
 }
@@ -1200,6 +1202,21 @@ $("syncRefreshBtn").addEventListener("click", async () => {
   const dirty = JSON.stringify(state) !== lastKnownStateJson;
   const ok = await pullFromBin({ confirmOverwrite: dirty, allowUploadLocal: false });
   if (ok) toast("Čerstvá data načtena.");
+});
+
+/* Menu kategorie (⋯): zavřít kliknutím mimo nebo klávesou Escape. */
+document.addEventListener("click", (event) => {
+  document.querySelectorAll("details.cat-more[open]").forEach((menu) => {
+    if (!menu.contains(event.target)) menu.removeAttribute("open");
+  });
+});
+document.addEventListener("keydown", (event) => {
+  if (event.key !== "Escape") return;
+  document.querySelectorAll("details.cat-more[open]").forEach((menu) => {
+    menu.removeAttribute("open");
+    const summary = menu.querySelector("summary");
+    if (summary) summary.focus();
+  });
 });
 
 /* --- Interaktivní graf: zvýraznění a skok do checklistu --- */
