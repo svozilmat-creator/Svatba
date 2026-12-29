@@ -6,7 +6,7 @@
 <title>Organizér svatby</title>
 <meta name="description" content="Přehledný organizér svatby: checklist, rozpočet, graf výdajů a seznam hostů. Data se sdílejí automaticky, takže Matěj i Soňa vidí totéž.">
 <meta name="theme-color" content="#1f382c">
-<link rel="stylesheet" href="style.css?v=9">
+<link rel="stylesheet" href="style.css?v=10">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ccircle cx='38' cy='58' r='26' fill='none' stroke='%23b08d57' stroke-width='7'/%3E%3Ccircle cx='62' cy='58' r='26' fill='none' stroke='%237d8c6f' stroke-width='7'/%3E%3C/svg%3E">
 </head>
 <body>
@@ -85,7 +85,7 @@
     <div class="guests-layout">
       <div class="guests-intro">
         <h2 id="guestsTitle">Hosté</h2>
-        <p class="panel-sub">Pište sem všechny pozvané. U každého pak označte, jestli už potvrdil účast.</p>
+        <p class="panel-sub">Pište sem všechny pozvané. U každého označte, jestli potvrdil účast a jestli bude spát na místě.</p>
         <div class="guest-stats" aria-live="polite">
           <div class="guest-stat">
             <strong id="guestTotal">0</strong>
@@ -95,7 +95,19 @@
             <strong id="guestConfirmed">0</strong>
             <span>potvrdilo účast</span>
           </div>
+          <div class="guest-stat guest-stat-wide">
+            <strong id="guestAccommodation">0</strong>
+            <span>ubytování na místě</span>
+          </div>
         </div>
+        <form id="accommodationCapacityForm" class="capacity-box">
+          <label for="accommodationCapacity">Kolik lůžek můžete nabídnout?</label>
+          <div class="capacity-row">
+            <input id="accommodationCapacity" type="number" min="0" step="1" inputmode="numeric" placeholder="Např. 18">
+            <button type="submit" class="btn btn-small">Uložit kapacitu</button>
+          </div>
+          <p class="capacity-note" id="accommodationCapacityNote" aria-live="polite">Kapacitu zatím nemáte vyplněnou. Až ji budete znát, napište ji sem a uvidíte, kolik míst ještě zbývá.</p>
+        </form>
         <p class="guest-pricing-note" id="guestPricingNote"></p>
       </div>
 
@@ -108,6 +120,10 @@
           <button type="submit" class="btn btn-primary">+ Přidat hosta</button>
         </form>
         <p class="hint guest-hint">Tip: můžete napsat i víc jmen najednou, oddělte je čárkou.</p>
+        <label class="checkline guest-filter">
+          <input type="checkbox" id="guestAccommodationOnly">
+          <span>Zobrazit jen hosty s ubytováním na místě</span>
+        </label>
         <div id="guestList" class="guest-list"></div>
       </div>
     </div>
@@ -117,7 +133,7 @@
     <div class="panel-head">
       <div>
         <h2 id="checklistTitle">Checklist</h2>
-        <p class="panel-sub">Odškrtávejte, co je hotové. K položce si napište varianty, které se vám líbí, a až budete rozhodnuti, jednu označte „Tuhle bereme“.</p>
+        <p class="panel-sub">Novou položku napište rovnou do její kategorie dole, stačí název a případně cena. Varianty, poznámky a termíny jsou schované v detailu položky.</p>
       </div>
       <button type="button" class="btn btn-primary" id="addItemBtn">+ Přidat položku</button>
     </div>
@@ -187,34 +203,39 @@
       <label>Kategorie
         <select id="itemCategory"></select>
       </label>
-      <label>Jak to vypadá?
-        <select id="itemStatus">
-          <option value="k_reseni">K řešení</option>
-          <option value="domluveno">Domluveno</option>
-          <option value="zaplaceno">Zaplaceno</option>
-          <option value="hotovo">Hotovo</option>
-        </select>
-      </label>
-      <label><span id="itemPriceLabel">Cena celkem (Kč)</span>
+      <label><span id="itemPriceLabel">Cena celkem (Kč, nepovinné)</span>
         <input id="itemPrice" type="number" min="0" step="1" inputmode="numeric" placeholder="Kolik to bude stát">
       </label>
-      <label>Z toho už zaplaceno (Kč)
-        <input id="itemPaid" type="number" min="0" step="1" inputmode="numeric" placeholder="0">
-      </label>
-      <label>Termín (nepovinné)
-        <input id="itemDue" type="date">
-      </label>
     </div>
-    <label class="checkline per-person-line">
-      <input type="checkbox" id="itemPerPerson">
-      <span><strong>Cena za osobu</strong><br>
-      <span class="checkline-sub">Hodí se třeba u cateringu. Zadáte cenu za jednoho hosta a celková cena se sama spočítá podle počtu hostů.</span></span>
-    </label>
     <p class="hint price-hint" id="itemPriceHint" aria-live="polite"></p>
-    <label>Poznámka
-      <textarea id="itemNote" rows="3" placeholder="Kontakt, telefon, web, co je domluvené, tipy… všechno sem."></textarea>
-    </label>
-    <label class="checkline"><input type="checkbox" id="itemDone"> Hotovo, odškrtnout v checklistu</label>
+    <details class="item-advanced" id="itemAdvanced">
+      <summary>Další možnosti (nepovinné)</summary>
+      <div class="grid2">
+        <label>Jak to vypadá?
+          <select id="itemStatus">
+            <option value="k_reseni">K řešení</option>
+            <option value="domluveno">Domluveno</option>
+            <option value="zaplaceno">Zaplaceno</option>
+            <option value="hotovo">Hotovo</option>
+          </select>
+        </label>
+        <label>Z toho už zaplaceno (Kč)
+          <input id="itemPaid" type="number" min="0" step="1" inputmode="numeric" placeholder="0">
+        </label>
+        <label>Termín
+          <input id="itemDue" type="date">
+        </label>
+      </div>
+      <label class="checkline per-person-line">
+        <input type="checkbox" id="itemPerPerson">
+        <span><strong>Cena za osobu</strong><br>
+        <span class="checkline-sub">Hodí se třeba u cateringu. Zadáte cenu za jednoho hosta a celková cena se sama spočítá podle počtu hostů.</span></span>
+      </label>
+      <label>Poznámka
+        <textarea id="itemNote" rows="3" placeholder="Kontakt, telefon, web, co je domluvené, tipy… všechno sem."></textarea>
+      </label>
+      <label class="checkline"><input type="checkbox" id="itemDone"> Hotovo, odškrtnout v checklistu</label>
+    </details>
     <div class="dialog-actions">
       <button type="button" class="btn btn-danger-ghost" id="itemDeleteBtn" hidden>Smazat položku</button>
       <span class="dialog-spacer"></span>
@@ -269,7 +290,7 @@
 </dialog>
 
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
-<script src="app.js?v=9"></script>
+<script src="app.js?v=10"></script>
 <script>
 /* Zvýraznění aktuální sekce v navigaci. Jen vizuální stav odkazu,
    do dat ani funkcí organizéru nezasahuje. */

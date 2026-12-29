@@ -648,3 +648,71 @@ dialog label input,dialog label select,dialog label textarea{margin-top:7px;font
 .item-title-text{transition:color .2s cubic-bezier(.22,1,.36,1)}
 .category:focus{outline:none}
 @media print{dialog{display:none !important}}
+
+/* ---------- Ubytování hostů a rychlé přidání položky ---------- */
+.guest-stat-wide{grid-column:span 2}
+.guest-stat-wide strong{font-size:2.1rem}
+.capacity-box{
+  margin-top:14px;padding:16px;border:1px solid var(--line);border-radius:var(--radius-s);
+  background:#fff;
+}
+.capacity-box label{display:block;font-weight:800;color:var(--forest);margin-bottom:9px}
+.capacity-row{display:flex;gap:9px}
+.capacity-row input{flex:1;min-width:0}
+.capacity-row .btn{flex:none}
+.capacity-note{margin:11px 0 0;color:var(--muted);font-size:.96rem}
+.capacity-note.ok{color:#3d4c3a;font-weight:700}
+.capacity-note.over{color:#7c2d26;font-weight:800}
+.guest-filter{margin-top:12px}
+.guest-accommodation{
+  display:inline-flex;align-items:center;gap:9px;min-height:48px;padding:8px 14px;
+  border:1px solid var(--line-strong);border-radius:999px;background:#fff;
+  font-weight:700;font-size:.93rem;cursor:pointer;white-space:nowrap;flex:none;
+  transition:border-color .16s cubic-bezier(.22,1,.36,1),background .16s cubic-bezier(.22,1,.36,1);
+}
+.guest-accommodation:hover{border-color:var(--gold)}
+.guest-accommodation:has(input:checked){background:var(--sage-soft);border-color:var(--sage-dark);color:var(--sage-dark)}
+.guest-accommodation input{
+  width:26px;height:26px;min-height:0;margin:0;padding:0;accent-color:var(--sage-dark);
+  flex:none;cursor:pointer;
+}
+.guest-accommodation input:focus-visible{outline:3px solid var(--gold-dark);outline-offset:2px}
+.quick-add{
+  display:grid;grid-template-columns:1fr 130px auto;gap:9px;
+  margin:14px 0 18px;padding:14px;border:1.5px dashed var(--line-strong);
+  border-radius:16px;background:rgba(255,255,255,.65);align-items:start;
+}
+.quick-add label{margin:0}
+.quick-add input{min-height:50px;background:#fff}
+.quick-add .btn{min-height:50px;white-space:nowrap}
+.item-facts{margin:0 0 10px;color:var(--muted);font-weight:700;font-variant-numeric:tabular-nums}
+.item-facts .sep{margin:0 7px;color:var(--line-strong)}
+.options-panel .item-note{margin:0 0 12px}
+.item-advanced{
+  margin:4px 0 16px;border-top:1px solid var(--line);padding-top:6px;
+}
+.item-advanced summary{
+  display:inline-flex;align-items:center;gap:9px;cursor:pointer;list-style:none;
+  min-height:48px;padding:9px 19px;border:1px solid var(--line-strong);border-radius:999px;
+  font-weight:700;color:var(--gold-dark);background:#fff;
+}
+.item-advanced summary::-webkit-details-marker{display:none}
+.item-advanced summary::after{
+  content:"";width:8px;height:8px;flex:none;
+  border-right:2.2px solid currentColor;border-bottom:2.2px solid currentColor;
+  transform:rotate(45deg) translateY(-2px);transition:transform .18s cubic-bezier(.22,1,.36,1);
+}
+.item-advanced[open] summary::after{transform:rotate(225deg) translateY(-1px)}
+.item-advanced .grid2{margin-top:16px}
+@media (max-width:640px){
+  .capacity-row{flex-direction:column}
+  .capacity-row .btn{width:100%}
+  .guest-accommodation{flex:1;justify-content:center}
+  .guest-status{flex:1}
+  .quick-add{grid-template-columns:1fr 110px}
+  .quick-add-name{grid-column:span 2}
+  .quick-add .btn{width:100%}
+}
+@media print{
+  .capacity-box,.guest-filter,.quick-add,.guest-accommodation{display:none !important}
+}
