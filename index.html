@@ -6,7 +6,7 @@
 <title>Organizér svatby</title>
 <meta name="description" content="Přehledný organizér svatby: checklist, rozpočet, graf výdajů a seznam hostů. Data se sdílejí automaticky, takže Matěj i Soňa vidí totéž.">
 <meta name="theme-color" content="#1f382c">
-<link rel="stylesheet" href="style.css?v=10">
+<link rel="stylesheet" href="style.css?v=11">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ccircle cx='38' cy='58' r='26' fill='none' stroke='%23b08d57' stroke-width='7'/%3E%3Ccircle cx='62' cy='58' r='26' fill='none' stroke='%237d8c6f' stroke-width='7'/%3E%3C/svg%3E">
 </head>
 <body>
@@ -28,6 +28,7 @@
 <nav class="section-nav" aria-label="Sekce organizéru">
   <div class="wrap">
     <div class="section-nav-inner">
+      <a href="#prehled">Přehled</a>
       <a href="#rozpocet">Rozpočet</a>
       <a href="#hoste">Hosté</a>
       <a href="#checklist">Checklist</a>
@@ -36,6 +37,18 @@
 </nav>
 
 <main class="wrap" id="obsah" tabindex="-1">
+  <section class="panel home" id="prehled" aria-labelledby="homeTitle">
+    <div class="home-head"><div><p class="home-kicker">Domů</p><h2 id="homeTitle">Jak jste na tom</h2></div>
+    <div class="home-ring" role="img" aria-label="Hotovo z checklistu" id="homeRing"><strong id="homePct">0 %</strong><span>hotovo</span></div></div>
+    <div class="home-grid">
+      <a class="home-card" href="#checklist"><span>Checklist</span><strong id="homeChecklist">0 z 0</strong><small>hotových položek</small></a>
+      <a class="home-card" href="#rozpocet"><span>Volných z rozpočtu</span><strong id="homeRemaining">—</strong><small id="homeBudgetSub">rozpočet</small></a>
+      <a class="home-card" href="#hoste"><span>Hosté potvrdili</span><strong id="homeGuests">0</strong><small id="homeGuestsSub">z pozvaných</small></a>
+    </div>
+    <div class="week-box"><h3>Co je potřeba tento týden</h3><ul id="weekList" class="week-list"></ul>
+    <p class="hint" id="weekEmpty" hidden>Tento týden nic nehoří. Klidně si dejte kávu.</p></div>
+  </section>
+
   <section class="panel summary" id="rozpocet" aria-labelledby="summaryTitle">
     <div class="panel-head">
       <div>
@@ -192,6 +205,12 @@
   </footer>
 </main>
 
+<nav class="bottom-nav" aria-label="Hlavní navigace">
+  <a href="#prehled"><span aria-hidden="true">⌂</span>Přehled</a>
+  <a href="#rozpocet"><span aria-hidden="true">◎</span>Rozpočet</a>
+  <a href="#hoste"><span aria-hidden="true">♡</span>Hosté</a>
+  <a href="#checklist"><span aria-hidden="true">✓</span>Checklist</a>
+</nav>
 <dialog id="itemDialog" aria-labelledby="itemDialogTitle">
   <form method="dialog" id="itemForm">
     <h2 id="itemDialogTitle">Nová položka</h2>
@@ -290,17 +309,16 @@
 </dialog>
 
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
-<script src="app.js?v=10"></script>
+<script src="app.js?v=11"></script>
 <script>
 /* Zvýraznění aktuální sekce v navigaci. Jen vizuální stav odkazu,
    do dat ani funkcí organizéru nezasahuje. */
 (function () {
-  var links = Array.prototype.slice.call(document.querySelectorAll(".section-nav a"));
-  var byId = {};
-  links.forEach(function (a) { byId[a.getAttribute("href").slice(1)] = a; });
+  var links = Array.prototype.slice.call(document.querySelectorAll(".section-nav a, .bottom-nav a"));
+  
   function mark(id) {
     links.forEach(function (a) {
-      if (a === byId[id]) a.setAttribute("aria-current", "true");
+      if (a.getAttribute("href").slice(1) === id) a.setAttribute("aria-current", "true");
       else a.removeAttribute("aria-current");
     });
   }
@@ -311,8 +329,8 @@
   function fromScroll() {
     ticking = false;
     var y = window.scrollY + 150;
-    var current = "rozpocet";
-    ["hoste", "checklist"].forEach(function (id) {
+    var current = "prehled";
+    ["rozpocet", "hoste", "checklist"].forEach(function (id) {
       var el = document.getElementById(id);
       if (el && el.offsetTop <= y) current = id;
     });

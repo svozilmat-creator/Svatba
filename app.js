@@ -629,6 +629,32 @@ function focusDescriptor(el) {
   }
   return parts.length ? parts.join("") : null;
 }
+function renderHome(planned, doneCount) {
+  const total = state.items.length;
+  const pct = total ? Math.round((doneCount / total) * 100) : 0;
+  $("homePct").textContent = pct + " %";
+  $("homeRing").style.setProperty("--pct", pct);
+  $("homeRing").setAttribute("aria-label", "Hotovo " + doneCount + " z " + total + " položek, " + pct + " procent");
+  $("homeChecklist").textContent = doneCount + " z " + total;
+  $("homeRemaining").textContent = state.budget === null ? "—" : money.format(state.budget - planned);
+  $("homeBudgetSub").textContent = state.budget === null ? "rozpočet zatím není nastavený" : "z rozpočtu " + money.format(state.budget);
+  const counts = guestCounts();
+  $("homeGuests").textContent = String(counts.confirmed);
+  $("homeGuestsSub").textContent = "z " + counts.total + " pozvaných · ubytování " + counts.accommodation;
+  const today = new Date(); today.setHours(0,0,0,0);
+  const week = new Date(today); week.setDate(week.getDate() + 7);
+  const due = state.items.filter((i) => !(i.done || i.status === "hotovo") && i.due)
+    .map((i) => ({ i, d: new Date(i.due + "T00:00:00") }))
+    .filter((x) => x.d <= week).sort((x,y) => x.d - y.d).slice(0,5);
+  $("weekList").innerHTML = due.map((x) => {
+    const cat = state.categories.find((c) => c.id === x.i.categoryId);
+    const when = x.d < today ? "po termínu" : x.d.getTime() === today.getTime() ? "dnes" :
+      x.d.toLocaleDateString("cs-CZ", { weekday: "short", day: "numeric", month: "numeric" });
+    return `<li><a href="#checklist"><span>${esc(x.i.title)}</span><small>${esc(cat ? cat.name : "")} · ${when}</small></a></li>`;
+  }).join("");
+  $("weekEmpty").hidden = due.length > 0;
+}
+
 function render() {
   const focusSel = focusDescriptor(document.activeElement);
   recalcPerPersonTotals();
@@ -675,6 +701,7 @@ function render() {
         + " a volných zbývá " + money.format(remaining) + ". Zaplaceno už máte " + money.format(paid) + ".";
   }
   renderChart(totals, planned);
+  renderHome(planned, doneCount);
 
   const countdown = $("countdown");
   if (state.weddingDate) {
